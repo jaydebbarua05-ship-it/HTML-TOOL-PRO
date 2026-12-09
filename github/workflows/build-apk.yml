@@ -1,0 +1,252 @@
+
+name: HTML TOOL PRO APK Builder
+
+run-name: Build APK ${{ inputs.build_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      content_type:
+        description: Website source type
+        required: true
+        type: choice
+        options:
+          - html
+      app_name:
+        description: Android app name
+        required: true
+        type: string
+      package_name:
+        description: Android package name
+        required: true
+        type: string
+      version_name:
+        description: App version
+        required: true
+        type: string
+      build_id:
+        description: Unique build ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Validate build input
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          if [[ ! "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]]; then
+            echo "Invalid build ID"
+            exit 1
+          fi
+
+          if [ ! -f "build-input/$BUILD_ID/website.html" ]; then
+            echo "Website HTML file not found"
+            exit 1
+          fi
+
+      - name: Create Android project
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          mkdir -p app/src/main/assets/images
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/java/$(echo "$PACKAGE_NAME" | tr '.' '/')
+
+          cp "build-input/$BUILD_ID/website.html" app/src/main/assets/index.html
+
+          if [ -d "build-input/$BUILD_ID/images" ]; then
+            cp -a "build-input/$BUILD_ID/images/." app/src/main/assets/images/
+          fi
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "HTMLToolPro"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace System.getenv("PACKAGE_NAME")
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId System.getenv("PACKAGE_NAME")
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName System.getenv("VERSION_NAME")
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+
+              <application
+                  android:allowBackup="false"
+                  android:label="@string/app_name"
+                  android:icon="@mipmap/ic_launcher"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:usesCleartextTraffic="true">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          python3 -m pip install Pillow
+
+          APP_NAME="$APP_NAME" python3 - <<'PY'
+          import os, html
+          from pathlib import Path
+          Path("app/src/main/res/values/strings.xml").write_text(
+              '<resources><string name="app_name">' +
+              html.escape(os.environ["APP_NAME"]) +
+              '</string></resources>'
+          )
+          PY
+
+          PACKAGE_PATH=$(echo "$PACKAGE_NAME" | tr '.' '/')
+
+          cat > "app/src/main/java/$PACKAGE_PATH/MainActivity.java" <<'EOF'
+          package PLACEHOLDER;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  WebView web = new WebView(this);
+                  setContentView(web);
+
+                  WebSettings settings = web.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+
+                  web.setWebViewClient(new WebViewClient());
+                  web.setWebChromeClient(new WebChromeClient());
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  WebView web = (WebView) findViewById(android.R.id.content).getRootView();
+                  super.onBackPressed();
+              }
+          }
+          EOF
+
+          sed -i "s/PLACEHOLDER/$PACKAGE_NAME/" "app/src/main/java/$PACKAGE_PATH/MainActivity.java"
+
+      - name: Generate app icon
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageOps
+          from pathlib import Path
+
+          base = Path("app/src/main/res")
+          icon_dir = Path(f"build-input/{__import__('os').environ['BUILD_ID']}/icon")
+          files = list(icon_dir.glob("icon.*"))
+
+          if files:
+              img = Image.open(files[0]).convert("RGBA")
+              img = ImageOps.fit(img, (512, 512))
+          else:
+              img = Image.new("RGBA", (512, 512), "#12344d")
+              draw = ImageDraw.Draw(img)
+              draw.rounded_rectangle((35,35,477,477), radius=100, fill="#35d5e8")
+              draw.text((115,195), "</>", fill="#071827", stroke_width=2)
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192
+          }
+
+          for folder, size in sizes.items():
+              path = base / folder
+              path.mkdir(parents=True, exist_ok=True)
+              img.resize((size,size), Image.Resampling.LANCZOS).save(path / "ic_launcher.png")
+          PY
+
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LT-APK-${{ inputs.build_id }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
