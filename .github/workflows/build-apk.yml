@@ -28,6 +28,10 @@ on:
         description: Unique build ID
         required: true
         type: string
+      website_url:
+        description: Optional website URL
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -55,9 +59,21 @@ jobs:
       - name: Validate build input
         env:
           BUILD_ID: ${{ inputs.build_id }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           if [[ ! "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]]; then
             echo "Invalid build ID"
+            exit 1
+          fi
+
+          if [[ ! "$PACKAGE_NAME" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]; then
+            echo "Invalid package name"
+            exit 1
+          fi
+
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "Invalid version name"
             exit 1
           fi
 
@@ -75,7 +91,9 @@ jobs:
         run: |
           mkdir -p app/src/main/assets/images
           mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/java/$(echo "$PACKAGE_NAME" | tr '.' '/')
+
+          PACKAGE_PATH=$(echo "$PACKAGE_NAME" | tr '.' '/')
+          mkdir -p "app/src/main/java/$PACKAGE_PATH"
 
           cp "build-input/$BUILD_ID/website.html" app/src/main/assets/index.html
 
@@ -108,21 +126,21 @@ jobs:
           }
           EOF
 
-          cat > app/build.gradle <<'EOF'
+          cat > app/build.gradle <<EOF
           plugins {
               id 'com.android.application'
           }
 
           android {
-              namespace System.getenv("PACKAGE_NAME")
+              namespace "$PACKAGE_NAME"
               compileSdk 35
 
               defaultConfig {
-                  applicationId System.getenv("PACKAGE_NAME")
+                  applicationId "$PACKAGE_NAME"
                   minSdk 23
                   targetSdk 35
                   versionCode 1
-                  versionName System.getenv("VERSION_NAME")
+                  versionName "$VERSION_NAME"
               }
           }
           EOF
@@ -157,14 +175,14 @@ jobs:
           APP_NAME="$APP_NAME" python3 - <<'PY'
           import os, html
           from pathlib import Path
+
+          name = html.escape(os.environ["APP_NAME"])
           Path("app/src/main/res/values/strings.xml").write_text(
               '<resources><string name="app_name">' +
-              html.escape(os.environ["APP_NAME"]) +
+              name +
               '</string></resources>'
           )
           PY
-
-          PACKAGE_PATH=$(echo "$PACKAGE_NAME" | tr '.' '/')
 
           cat > "app/src/main/java/$PACKAGE_PATH/MainActivity.java" <<'EOF'
           package PLACEHOLDER;
@@ -177,11 +195,13 @@ jobs:
           import android.webkit.WebSettings;
 
           public class MainActivity extends Activity {
+              private WebView web;
+
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
 
-                  WebView web = new WebView(this);
+                  web = new WebView(this);
                   setContentView(web);
 
                   WebSettings settings = web.getSettings();
@@ -197,8 +217,11 @@ jobs:
 
               @Override
               public void onBackPressed() {
-                  WebView web = (WebView) findViewById(android.R.id.content).getRootView();
-                  super.onBackPressed();
+                  if (web != null && web.canGoBack()) {
+                      web.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
               }
           }
           EOF
@@ -210,11 +233,12 @@ jobs:
           BUILD_ID: ${{ inputs.build_id }}
         run: |
           python3 - <<'PY'
+          import os
           from PIL import Image, ImageDraw, ImageOps
           from pathlib import Path
 
           base = Path("app/src/main/res")
-          icon_dir = Path(f"build-input/{__import__('os').environ['BUILD_ID']}/icon")
+          icon_dir = Path(f"build-input/{os.environ['BUILD_ID']}/icon")
           files = list(icon_dir.glob("icon.*"))
 
           if files:
@@ -223,8 +247,12 @@ jobs:
           else:
               img = Image.new("RGBA", (512, 512), "#12344d")
               draw = ImageDraw.Draw(img)
-              draw.rounded_rectangle((35,35,477,477), radius=100, fill="#35d5e8")
-              draw.text((115,195), "</>", fill="#071827", stroke_width=2)
+              draw.rounded_rectangle(
+                  (35, 35, 477, 477),
+                  radius=100,
+                  fill="#35d5e8"
+              )
+              draw.text((115, 195), "</>", fill="#071827", stroke_width=2)
 
           sizes = {
               "mipmap-mdpi": 48,
@@ -237,7 +265,10 @@ jobs:
           for folder, size in sizes.items():
               path = base / folder
               path.mkdir(parents=True, exist_ok=True)
-              img.resize((size,size), Image.Resampling.LANCZOS).save(path / "ic_launcher.png")
+              img.resize(
+                  (size, size),
+                  Image.Resampling.LANCZOS
+              ).save(path / "ic_launcher.png")
           PY
 
       - name: Build APK
