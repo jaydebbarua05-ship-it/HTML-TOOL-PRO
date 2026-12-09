@@ -10,12 +10,19 @@ function json(data, status = 200, headers = {}) {
 }
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = env.APP_ORIGIN || "";
-  const allowOrigin = allowed === "*" || origin === allowed ? origin : "null";
+  const allowed = String(env.APP_ORIGIN || "")
+    .trim()
+    .replace(/\/+$/, "");
+
+  const allowOrigin =
+    origin && (allowed === "*" || origin === allowed)
+      ? origin
+      : "null";
+
   return {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Accept",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
