@@ -4,19 +4,20 @@ package com.lt.apkbuilder.app;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
-import android.webkit.CookieManager;
-import android.webkit.DownloadListener;
-import android.webkit.URLUtil;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.provider.MediaStore;
+import android.webkit.*;
 import android.widget.Toast;
+import android.database.Cursor;
+import android.util.Base64;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 
 public class MainActivity extends Activity {
 
@@ -39,11 +40,11 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setSupportZoom(true);
-        settings.setBuiltInZoomControls(true);
-        settings.setDisplayZoomControls(false);
-        settings.setUseWideViewPort(true);
-        settings.setLoadWithOverviewMode(true);
+
+        webView.addJavascriptInterface(
+            new AndroidDownloader(),
+            "AndroidDownloader"
+        );
 
         webView.setWebViewClient(new WebViewClient());
 
@@ -61,120 +62,160 @@ public class MainActivity extends Activity {
                 uploadCallback = callback;
 
                 try {
-                    Intent intent = params.createIntent();
-                    startActivityForResult(intent, FILE_REQUEST);
+                    startActivityForResult(
+                        params.createIntent(),
+                        FILE_REQUEST
+                    );
                     return true;
                 } catch (Exception e) {
                     uploadCallback = null;
-                    Toast.makeText(
-                        MainActivity.this,
-                        "File picker failed",
-                        Toast.LENGTH_LONG
-                    ).show();
                     return false;
                 }
             }
         });
 
-        webView.setDownloadListener(new DownloadListener() {
-            @Override
-            public void onDownloadStart(
-                String url,
-                String userAgent,
-                String contentDisposition,
-                String mimeType,
-                long contentLength) {
+        webView.setDownloadListener((url, userAgent,
+            contentDisposition, mimeType, contentLength) -> {
 
-                downloadFile(url, userAgent, contentDisposition, mimeType);
+            try {
+                if (url == null ||
+                    !(url.startsWith("https://") ||
+                      url.startsWith("http://"))) {
+                    showToast("Unsupported download link");
+                    return;
+                }
+
+                DownloadManager manager =
+                    (DownloadManager) getSystemService(
+                        Context.DOWNLOAD_SERVICE
+                    );
+
+                DownloadManager.Request request =
+                    new DownloadManager.Request(Uri.parse(url));
+
+                String name = URLUtil.guessFileName(
+                    url, contentDisposition, mimeType
+                );
+
+                request.setTitle(name);
+                request.setDescription("Downloading...");
+                request.setNotificationVisibility(
+                    DownloadManager.Request
+                    .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                );
+
+                String cookies =
+                    CookieManager.getInstance().getCookie(url);
+
+                if (cookies != null) {
+                    request.addRequestHeader("Cookie", cookies);
+                }
+
+                request.addRequestHeader("User-Agent", userAgent);
+                request.setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS, name
+                );
+
+                manager.enqueue(request);
+                showToast("Download started");
+
+            } catch (Exception e) {
+                showToast("Download failed: " + e.getMessage());
             }
         });
 
         webView.loadUrl(WEBSITE_URL);
     }
 
-    private void downloadFile(
-        String url,
-        String userAgent,
-        String contentDisposition,
-        String mimeType) {
+    private class AndroidDownloader {
 
-        try {
-            if (url == null ||
-                !(url.startsWith("https://") ||
-                  url.startsWith("http://"))) {
+        @JavascriptInterface
+        public void saveBase64File(
+            String base64,
+            String fileName,
+            String mimeType) {
 
-                Toast.makeText(
-                    this,
-                    "Unsupported download link",
-                    Toast.LENGTH_LONG
-                ).show();
-                return;
-            }
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
 
-            DownloadManager manager =
-                (DownloadManager) getSystemService(
-                    Context.DOWNLOAD_SERVICE
+                if (data.length > 30 * 1024 * 1024) {
+                    showToast("File is too large");
+                    return;
+                }
+
+                String safeName = fileName.replaceAll(
+                    "[^a-zA-Z0-9._-]", "_"
                 );
 
-            if (manager == null) {
-                Toast.makeText(
-                    this,
-                    "Download service unavailable",
-                    Toast.LENGTH_LONG
-                ).show();
-                return;
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
+                    values.put(
+                        MediaStore.MediaColumns.MIME_TYPE,
+                        mimeType == null ? "application/octet-stream" : mimeType
+                    );
+                    values.put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS
+                    );
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+                    Uri uri = getContentResolver().insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        values
+                    );
+
+                    if (uri == null) {
+                        throw new Exception("Cannot create download file");
+                    }
+
+                    try (OutputStream out =
+                        getContentResolver().openOutputStream(uri)) {
+                        if (out == null) {
+                            throw new Exception("Cannot write file");
+                        }
+                        out.write(data);
+                    }
+
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    getContentResolver().update(uri, done, null, null);
+
+                } else {
+
+                    File folder = getExternalFilesDir(
+                        Environment.DIRECTORY_DOWNLOADS
+                    );
+
+                    if (folder == null) {
+                        throw new Exception("Downloads folder unavailable");
+                    }
+
+                    File file = new File(folder, safeName);
+
+                    try (FileOutputStream out =
+                        new FileOutputStream(file)) {
+                        out.write(data);
+                    }
+                }
+
+                showToast("Download saved: " + safeName);
+
+            } catch (Exception e) {
+                showToast("Download failed: " + e.getMessage());
             }
-
-            String fileName = URLUtil.guessFileName(
-                url,
-                contentDisposition,
-                mimeType
-            );
-
-            DownloadManager.Request request =
-                new DownloadManager.Request(Uri.parse(url));
-
-            request.setTitle(fileName);
-            request.setDescription("HTML TOOL PRO download");
-            request.setNotificationVisibility(
-                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-            );
-
-            request.setDestinationInExternalPublicDir(
-                Environment.DIRECTORY_DOWNLOADS,
-                fileName
-            );
-
-            if (mimeType != null) {
-                request.setMimeType(mimeType);
-            }
-
-            if (userAgent != null) {
-                request.addRequestHeader("User-Agent", userAgent);
-            }
-
-            String cookies =
-                CookieManager.getInstance().getCookie(url);
-
-            if (cookies != null) {
-                request.addRequestHeader("Cookie", cookies);
-            }
-
-            manager.enqueue(request);
-
-            Toast.makeText(
-                this,
-                "Download started. Check Downloads folder.",
-                Toast.LENGTH_LONG
-            ).show();
-
-        } catch (Exception e) {
-            Toast.makeText(
-                this,
-                "Download failed: " + e.getMessage(),
-                Toast.LENGTH_LONG
-            ).show();
         }
+    }
+
+    private void showToast(String message) {
+        runOnUiThread(() ->
+            Toast.makeText(
+                MainActivity.this,
+                message,
+                Toast.LENGTH_LONG
+            ).show()
+        );
     }
 
     @Override
@@ -224,6 +265,7 @@ public class MainActivity extends Activity {
         }
 
         if (webView != null) {
+            webView.removeJavascriptInterface("AndroidDownloader");
             webView.destroy();
             webView = null;
         }
