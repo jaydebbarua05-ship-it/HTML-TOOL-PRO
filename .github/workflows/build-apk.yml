@@ -65,35 +65,11 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
-          echo "Checking latest main branch..."
-          git log -1 --oneline
-
-          if [[ ! "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]]; then
-            echo "Invalid build ID"
-            exit 1
-          fi
-
-          if [[ ! "$PACKAGE_NAME" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]; then
-            echo "Invalid package name"
-            exit 1
-          fi
-
-          if [[ ! "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
-            echo "Invalid version name"
-            exit 1
-          fi
-
-          WEBSITE_FILE="build-input/$BUILD_ID/website.html"
-
-          if [ ! -f "$WEBSITE_FILE" ]; then
-            echo "Website HTML file not found"
-            echo "Expected: $WEBSITE_FILE"
-            echo "Available build folders:"
-            ls -la build-input/ || true
-            exit 1
-          fi
-
-          echo "Website HTML found successfully."
+          set -e
+          [[ "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]] || exit 1
+          [[ "$PACKAGE_NAME" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]] || exit 1
+          [[ "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+)*$ ]] || exit 1
+          test -f "build-input/$BUILD_ID/website.html"
 
       - name: Create Android project
         env:
@@ -102,6 +78,8 @@ jobs:
           VERSION_NAME: ${{ inputs.version_name }}
           BUILD_ID: ${{ inputs.build_id }}
         run: |
+          set -e
+
           mkdir -p app/src/main/assets/images
           mkdir -p app/src/main/res/values
 
@@ -172,6 +150,7 @@ jobs:
 
                   <activity
                       android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
                       android:exported="true">
 
                       <intent-filter>
@@ -187,11 +166,9 @@ jobs:
           APP_NAME="$APP_NAME" python3 - <<'PY'
           import os, html
           from pathlib import Path
-
           name = html.escape(os.environ["APP_NAME"])
           Path("app/src/main/res/values/strings.xml").write_text(
-              '<resources><string name="app_name">' +
-              name +
+              '<resources><string name="app_name">' + name +
               '</string></resources>'
           )
           PY
@@ -209,14 +186,11 @@ jobs:
           import android.os.Bundle;
           import android.os.Environment;
           import android.provider.MediaStore;
-          import android.webkit.CookieManager;
-          import android.webkit.DownloadListener;
-          import android.webkit.ValueCallback;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.view.WindowManager;
+          import android.webkit.*;
+          import android.widget.FrameLayout;
           import android.widget.Toast;
 
           import java.io.File;
@@ -226,34 +200,64 @@ jobs:
           public class MainActivity extends Activity {
 
               private WebView web;
+              private FrameLayout root;
+              private FrameLayout fullscreen;
+              private View customView;
+              private WebChromeClient.CustomViewCallback customCallback;
               private ValueCallback<Uri[]> fileCallback;
               private static final int FILE_REQUEST = 1001;
 
               @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
 
+                  root = new FrameLayout(this);
                   web = new WebView(this);
-                  setContentView(web);
+                  fullscreen = new FrameLayout(this);
 
-                  WebSettings settings = web.getSettings();
-                  settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(true);
-                  settings.setDatabaseEnabled(true);
-                  settings.setAllowFileAccess(true);
-                  settings.setAllowContentAccess(true);
-                  settings.setLoadsImagesAutomatically(true);
-                  settings.setJavaScriptCanOpenWindowsAutomatically(true);
-                  settings.setDefaultTextEncodingName("UTF-8");
-                  settings.setSupportZoom(true);
-                  settings.setBuiltInZoomControls(false);
+                  root.addView(web, new FrameLayout.LayoutParams(
+                      -1, -1));
+
+                  root.addView(fullscreen, new FrameLayout.LayoutParams(
+                      -1, -1));
+
+                  fullscreen.setVisibility(View.GONE);
+                  setContentView(root);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(true);
+                  s.setLoadsImagesAutomatically(true);
+                  s.setJavaScriptCanOpenWindowsAutomatically(true);
+                  s.setSupportMultipleWindows(true);
+                  s.setSupportZoom(true);
+                  s.setBuiltInZoomControls(true);
+                  s.setDisplayZoomControls(false);
+                  s.setUseWideViewPort(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setDefaultTextEncodingName("UTF-8");
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setMixedContentMode(
+                      WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
 
                   CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance().setAcceptFileSchemeCookies(true);
+
+                  web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
 
                   web.setWebViewClient(new WebViewClient() {
                       @Override
                       public boolean shouldOverrideUrlLoading(
-                              WebView view, WebResourceRequest request) {
+                          WebView view, WebResourceRequest request) {
+                          return false;
+                      }
+
+                      @Override
+                      public boolean shouldOverrideUrlLoading(
+                          WebView view, String url) {
                           return false;
                       }
                   });
@@ -261,87 +265,143 @@ jobs:
                   web.setWebChromeClient(new WebChromeClient() {
 
                       @Override
-                      public boolean onShowFileChooser(
-                              WebView view,
-                              ValueCallback<Uri[]> callback,
-                              FileChooserParams params) {
-
-                          if (fileCallback != null) {
-                              fileCallback.onReceiveValue(null);
+                      public void onShowCustomView(
+                          View view, CustomViewCallback callback) {
+                          if (customView != null) {
+                              callback.onCustomViewHidden();
+                              return;
                           }
+
+                          customView = view;
+                          customCallback = callback;
+                          web.setVisibility(View.GONE);
+                          fullscreen.setVisibility(View.VISIBLE);
+
+                          fullscreen.addView(customView,
+                              new FrameLayout.LayoutParams(-1, -1));
+
+                          getWindow().setFlags(
+                              WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                              WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                      }
+
+                      @Override
+                      public void onHideCustomView() {
+                          hideFullscreen();
+                      }
+
+                      @Override
+                      public boolean onCreateWindow(
+                          WebView view, boolean dialog, boolean gesture,
+                          android.os.Message resultMsg) {
+
+                          WebView popup = new WebView(MainActivity.this);
+                          popup.getSettings().setJavaScriptEnabled(true);
+
+                          popup.setWebViewClient(new WebViewClient() {
+                              @Override
+                              public boolean shouldOverrideUrlLoading(
+                                  WebView v, WebResourceRequest request) {
+                                  web.loadUrl(request.getUrl().toString());
+                                  return true;
+                              }
+                          });
+
+                          WebView.WebViewTransport transport =
+                              (WebView.WebViewTransport) resultMsg.obj;
+                          transport.setWebView(popup);
+                          resultMsg.sendToTarget();
+                          return true;
+                      }
+
+                      @Override
+                      public boolean onShowFileChooser(
+                          WebView view, ValueCallback<Uri[]> callback,
+                          FileChooserParams params) {
+
+                          if (fileCallback != null)
+                              fileCallback.onReceiveValue(null);
 
                           fileCallback = callback;
 
                           try {
-                              Intent intent = params.createIntent();
-                              startActivityForResult(intent, FILE_REQUEST);
+                              startActivityForResult(
+                                  params.createIntent(), FILE_REQUEST);
                               return true;
                           } catch (Exception e) {
                               fileCallback = null;
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Cannot open file picker",
-                                  Toast.LENGTH_SHORT
-                              ).show();
+                              callback.onReceiveValue(null);
                               return false;
                           }
                       }
 
                       @Override
                       public boolean onJsAlert(
-                              WebView view, String url, String message,
-                              android.webkit.JsResult result) {
+                          WebView view, String url, String message,
+                          JsResult result) {
                           new AlertDialog.Builder(MainActivity.this)
                               .setMessage(message)
                               .setPositiveButton("OK",
-                                  (dialog, which) -> result.confirm())
-                              .setOnCancelListener(
-                                  dialog -> result.cancel())
+                                  (d, w) -> result.confirm())
+                              .setOnCancelListener(d -> result.cancel())
                               .show();
                           return true;
                       }
 
                       @Override
                       public boolean onJsConfirm(
-                              WebView view, String url, String message,
-                              android.webkit.JsResult result) {
+                          WebView view, String url, String message,
+                          JsResult result) {
                           new AlertDialog.Builder(MainActivity.this)
                               .setMessage(message)
                               .setPositiveButton("OK",
-                                  (dialog, which) -> result.confirm())
+                                  (d, w) -> result.confirm())
                               .setNegativeButton("Cancel",
-                                  (dialog, which) -> result.cancel())
-                              .setOnCancelListener(
-                                  dialog -> result.cancel())
+                                  (d, w) -> result.cancel())
                               .show();
                           return true;
                       }
                   });
 
-                  web.setDownloadListener(new DownloadListener() {
-                      @Override
-                      public void onDownloadStart(
-                              String url,
-                              String userAgent,
-                              String contentDisposition,
-                              String mimeType,
-                              long contentLength) {
-                          handleDownload(url, contentDisposition, mimeType);
-                      }
-                  });
+                  web.setDownloadListener((url, agent, disposition,
+                      mime, length) -> download(url, agent, disposition, mime));
 
-                  if (savedInstanceState == null) {
+                  if (state == null) {
                       web.loadUrl("file:///android_asset/index.html");
                   } else {
-                      web.restoreState(savedInstanceState);
+                      web.restoreState(state);
                   }
               }
 
-              private void handleDownload(
-                      String url, String disposition, String mimeType) {
+              private void hideFullscreen() {
+                  if (customView == null) return;
+
+                  fullscreen.removeView(customView);
+                  customView = null;
+                  fullscreen.setVisibility(View.GONE);
+                  web.setVisibility(View.VISIBLE);
+
+                  getWindow().clearFlags(
+                      WindowManager.LayoutParams.FLAG_FULLSCREEN);
+
+                  if (customCallback != null) {
+                      customCallback.onCustomViewHidden();
+                      customCallback = null;
+                  }
+              }
+
+              private void download(String url, String agent,
+                  String disposition, String mime) {
                   try {
                       if (url.startsWith("data:")) {
-                          saveDataUrl(url, mimeType);
+                          saveDataUrl(url, mime);
+                          return;
+                      }
+
+                      if (!url.startsWith("http://") &&
+                          !url.startsWith("https://")) {
+                          Toast.makeText(this, "Unsupported download",
+                              Toast.LENGTH_SHORT).show();
                           return;
                       }
 
@@ -356,18 +416,22 @@ jobs:
 
                       String cookie = CookieManager.getInstance()
                           .getCookie(url);
-
-                      if (cookie != null) {
+                      if (cookie != null)
                           request.addRequestHeader("Cookie", cookie);
-                      }
+
+                      if (agent != null)
+                          request.addRequestHeader("User-Agent", agent);
+
+                      String name = URLUtil.guessFileName(
+                          url, disposition, mime);
 
                       request.setDestinationInExternalPublicDir(
-                          Environment.DIRECTORY_DOWNLOADS,
-                          getFileName(disposition, url)
-                      );
+                          Environment.DIRECTORY_DOWNLOADS, name);
 
                       DownloadManager manager =
                           (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+
+                      if (manager == null) throw new Exception();
 
                       manager.enqueue(request);
 
@@ -380,67 +444,39 @@ jobs:
                   }
               }
 
-              private String getFileName(String disposition, String url) {
-                  if (disposition != null &&
-                      disposition.contains("filename=")) {
-                      String name = disposition.substring(
-                          disposition.indexOf("filename=") + 9
-                      ).replace("\"", "").trim();
-
-                      if (!name.isEmpty()) return name;
-                  }
-
-                  String name = Uri.parse(url).getLastPathSegment();
-                  if (name == null || name.isEmpty()) {
-                      name = "download";
-                  }
-                  return name.replaceAll("[^a-zA-Z0-9._-]", "_");
-              }
-
-              private void saveDataUrl(String url, String mimeType)
-                      throws Exception {
+              private void saveDataUrl(String url, String mime)
+                  throws Exception {
 
                   int comma = url.indexOf(',');
-                  if (comma < 0) throw new Exception("Invalid data URL");
+                  if (comma < 0) throw new Exception();
 
                   String metadata = url.substring(0, comma);
                   String data = url.substring(comma + 1);
 
-                  byte[] bytes;
+                  byte[] bytes = metadata.contains(";base64")
+                      ? android.util.Base64.decode(data,
+                          android.util.Base64.DEFAULT)
+                      : Uri.decode(data).getBytes("UTF-8");
 
-                  if (metadata.contains(";base64")) {
-                      bytes = android.util.Base64.decode(
-                          data, android.util.Base64.DEFAULT);
-                  } else {
-                      bytes = Uri.decode(data).getBytes("UTF-8");
-                  }
+                  String type = mime == null || mime.isEmpty()
+                      ? "application/octet-stream" : mime;
 
-                  String type = mimeType;
+                  String ext = ".bin";
+                  if (type.equals("image/jpeg")) ext = ".jpg";
+                  else if (type.equals("image/png")) ext = ".png";
+                  else if (type.equals("image/webp")) ext = ".webp";
+                  else if (type.equals("image/gif")) ext = ".gif";
+                  else if (type.equals("text/plain")) ext = ".txt";
+                  else if (type.equals("application/pdf")) ext = ".pdf";
 
-                  if (type == null || type.isEmpty()) {
-                      int colon = metadata.indexOf(':');
-                      int semicolon = metadata.indexOf(';');
-                      type = colon >= 0
-                          ? metadata.substring(colon + 1,
-                              semicolon > colon ? semicolon : metadata.length())
-                          : "application/octet-stream";
-                  }
+                  String name = "HTMLTool-" +
+                      System.currentTimeMillis() + ext;
 
-                  String extension = ".bin";
-                  if (type.equals("image/jpeg")) extension = ".jpg";
-                  else if (type.equals("image/png")) extension = ".png";
-                  else if (type.equals("image/webp")) extension = ".webp";
-                  else if (type.equals("image/gif")) extension = ".gif";
-                  else if (type.equals("text/plain")) extension = ".txt";
-
-                  String fileName = "HTMLTool-" +
-                      System.currentTimeMillis() + extension;
-
-                  OutputStream output;
+                  OutputStream out;
 
                   if (Build.VERSION.SDK_INT >= 29) {
                       ContentValues values = new ContentValues();
-                      values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                      values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                       values.put(MediaStore.MediaColumns.MIME_TYPE, type);
                       values.put(MediaStore.MediaColumns.RELATIVE_PATH,
                           Environment.DIRECTORY_DOWNLOADS);
@@ -448,64 +484,62 @@ jobs:
                       Uri uri = getContentResolver().insert(
                           MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
 
-                      if (uri == null) throw new Exception("Cannot create file");
+                      if (uri == null) throw new Exception();
+                      out = getContentResolver().openOutputStream(uri);
 
-                      output = getContentResolver().openOutputStream(uri);
                   } else {
                       File folder = getExternalFilesDir(
                           Environment.DIRECTORY_DOWNLOADS);
-                      if (folder == null) throw new Exception("Storage unavailable");
-                      File file = new File(folder, fileName);
-                      output = new FileOutputStream(file);
+                      if (folder == null) throw new Exception();
+                      out = new FileOutputStream(new File(folder, name));
                   }
 
-                  if (output == null) throw new Exception("Cannot save file");
+                  if (out == null) throw new Exception();
+                  out.write(bytes);
+                  out.close();
 
-                  output.write(bytes);
-                  output.close();
-
-                  Toast.makeText(this, "Image downloaded",
-                      Toast.LENGTH_LONG).show();
+                  Toast.makeText(this, "File saved",
+                      Toast.LENGTH_SHORT).show();
               }
 
               @Override
               protected void onActivityResult(
-                      int requestCode, int resultCode, Intent data) {
-                  super.onActivityResult(requestCode, resultCode, data);
+                  int request, int result, Intent data) {
+                  super.onActivityResult(request, result, data);
 
-                  if (requestCode == FILE_REQUEST) {
-                      if (fileCallback != null) {
-                          Uri[] results = null;
+                  if (request == FILE_REQUEST && fileCallback != null) {
+                      Uri[] resultUris = null;
 
-                          if (resultCode == RESULT_OK && data != null) {
-                              if (data.getClipData() != null) {
-                                  int count = data.getClipData().getItemCount();
-                                  results = new Uri[count];
+                      if (result == RESULT_OK && data != null) {
+                          if (data.getClipData() != null) {
+                              int count = data.getClipData().getItemCount();
+                              resultUris = new Uri[count];
 
-                                  for (int i = 0; i < count; i++) {
-                                      results[i] = data.getClipData()
-                                          .getItemAt(i).getUri();
-                                  }
-                              } else if (data.getData() != null) {
-                                  results = new Uri[] { data.getData() };
-                              }
+                              for (int i = 0; i < count; i++)
+                                  resultUris[i] =
+                                      data.getClipData().getItemAt(i).getUri();
+
+                          } else if (data.getData() != null) {
+                              resultUris = new Uri[]{data.getData()};
                           }
-
-                          fileCallback.onReceiveValue(results);
-                          fileCallback = null;
                       }
+
+                      fileCallback.onReceiveValue(resultUris);
+                      fileCallback = null;
                   }
               }
 
               @Override
-              protected void onSaveInstanceState(Bundle outState) {
-                  super.onSaveInstanceState(outState);
-                  if (web != null) web.saveState(outState);
+              protected void onSaveInstanceState(Bundle state) {
+                  super.onSaveInstanceState(state);
+                  if (web != null) web.saveState(state);
               }
 
               @Override
               public void onBackPressed() {
-                  if (web != null && web.canGoBack()) {
+                  if (customView != null) {
+                      hideFullscreen();
+                  } else if (web != null && web.canGoBack()) {
                       web.goBack();
                   } else {
                       super.onBackPressed();
@@ -553,10 +587,7 @@ jobs:
               img = Image.new("RGBA", (512, 512), "#12344d")
               draw = ImageDraw.Draw(img)
               draw.rounded_rectangle(
-                  (35, 35, 477, 477),
-                  radius=100,
-                  fill="#35d5e8"
-              )
+                  (35, 35, 477, 477), radius=100, fill="#35d5e8")
               draw.text((115, 195), "</>", fill="#071827", stroke_width=2)
 
           sizes = {
@@ -570,10 +601,8 @@ jobs:
           for folder, size in sizes.items():
               path = base / folder
               path.mkdir(parents=True, exist_ok=True)
-              img.resize(
-                  (size, size),
-                  Image.Resampling.LANCZOS
-              ).save(path / "ic_launcher.png")
+              img.resize((size, size),
+                  Image.Resampling.LANCZOS).save(path / "ic_launcher.png")
           PY
 
       - name: Build APK
