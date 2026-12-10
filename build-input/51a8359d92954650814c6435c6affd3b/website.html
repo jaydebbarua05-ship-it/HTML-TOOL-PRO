@@ -1,0 +1,704 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>HTML TOOL PRO</title>
+<style>
+:root{--bg:#0b1220;--panel:#121d30;--panel2:#17253b;--line:#263852;--text:#eef5ff;--muted:#9eb0c8;--cyan:#35d5e8;--blue:#568cff;--green:#4bd49a;--red:#ff7585}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 10% 0%,#16304b 0,transparent 35%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:20px clamp(14px,4vw,38px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:#0b1220dd;position:sticky;top:0;z-index:5;backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,var(--cyan),var(--blue));display:grid;place-items:center;color:#061322;font-weight:900;font-size:17px}
+.brand h1{font-size:19px;margin:0}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.status{font-size:12px;color:var(--green);border:1px solid #2d745f;border-radius:99px;padding:7px 11px}
+main{max-width:1200px;margin:auto;padding:22px clamp(12px,3vw,28px) 50px}
+.tabs{display:flex;gap:8px;overflow:auto;padding-bottom:14px}
+.tab{border:1px solid var(--line);background:var(--panel);color:var(--muted);padding:10px 15px;border-radius:12px;white-space:nowrap;font-weight:650}
+.tab.active{background:#16334a;color:#e9fcff;border-color:#2a9daf}
+.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:16px}
+.panel{background:linear-gradient(180deg,#142239,#101a2b);border:1px solid var(--line);border-radius:18px;padding:17px;min-width:0}
+.panel h2{font-size:17px;margin:0 0 5px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 15px}
+label{display:block;color:#c7d6e9;font-size:13px;font-weight:650;margin:12px 0 7px}
+input,textarea,select{width:100%;background:#091322;border:1px solid #30445f;color:var(--text);border-radius:11px;padding:11px 12px;font:inherit;outline:none}
+input:focus,textarea:focus{border-color:var(--cyan)}
+textarea{min-height:300px;resize:vertical;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+.btn{border:1px solid #34516d;background:#1a2d45;color:var(--text);padding:10px 13px;border-radius:11px;font-weight:700;cursor:pointer}
+.btn.primary{background:linear-gradient(135deg,#26c5d8,#4d8bff);border:0;color:#061322}
+.btn.green{background:#164c3c;border-color:#2b8c6c}
+.btn.danger{background:#492532;border-color:#774052}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.small{font-size:12px;color:var(--muted)}
+.preview{width:100%;height:390px;border:1px solid var(--line);border-radius:12px;background:white}
+.hide{display:none!important}
+.filebox{border:1px dashed #45617f;background:#0d1929;padding:13px;border-radius:12px}
+.filebox input{padding:7px;border:0;background:transparent}
+.thumbs{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
+.thumb{width:76px;position:relative}
+.thumb img{width:76px;height:68px;object-fit:cover;border-radius:9px;border:1px solid var(--line)}
+.thumb button{position:absolute;right:-6px;top:-7px;border:0;border-radius:50%;background:#a92e49;color:white;width:23px;height:23px}
+.thumb span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.notice{background:#0d1c2c;border:1px solid #29425d;padding:12px;border-radius:12px;color:#b9cce3;font-size:12px;line-height:1.5}
+.progress{height:8px;background:#26374e;border-radius:99px;overflow:hidden;margin:12px 0}
+.progress>i{display:block;width:0;height:100%;background:linear-gradient(90deg,var(--cyan),var(--blue));transition:width .3s}
+.log{font-size:13px;line-height:1.5;color:#bfd1e6;white-space:pre-wrap;overflow-wrap:anywhere}
+.fieldhint{font-size:11px;color:var(--muted);margin-top:5px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.preview{height:330px}textarea{min-height:260px}}
+@media(max-width:480px){header{position:static}.grid2{grid-template-columns:1fr}.btn{padding:10px 11px}}
+</style>
+</head>
+<body>
+
+<header>
+<div class="brand">
+<div class="logo">&lt;/&gt;</div>
+<div>
+<h1>HTML TOOL PRO</h1>
+<p>Viewer · Editor · Converter · APK Builder</p>
+</div>
+</div>
+<div class="status" id="connection">Checking backend...</div>
+</header>
+
+<main>
+<div class="tabs">
+<button class="tab active" data-tab="viewer">HTML Viewer & Editor</button>
+<button class="tab" data-tab="converter">Text to HTML</button>
+<button class="tab" data-tab="builder">APK Builder</button>
+</div>
+
+<section id="viewer" class="tabpage">
+<div class="layout">
+<div class="panel">
+<h2>HTML Editor</h2>
+<p class="sub">Open an HTML file, edit its source, and preview the result.</p>
+<div class="row">
+<label class="btn" style="margin:0">Open HTML file
+<input id="htmlFile" type="file" accept=".html,.htm,text/html" hidden>
+</label>
+<button class="btn" id="sampleBtn">Load sample</button>
+<button class="btn danger" id="clearBtn">Clear</button>
+</div>
+<label for="editor">HTML source</label>
+<textarea id="editor" spellcheck="false" autocapitalize="off"></textarea>
+<div class="row" style="margin-top:10px">
+<button class="btn primary" id="runBtn">Run Preview</button>
+<button class="btn" id="copyBtn">Copy Code</button>
+<button class="btn" id="saveBtn">Download HTML</button>
+</div>
+</div>
+
+<div class="panel">
+<h2>Live Preview</h2>
+<p class="sub">Preview runs locally in this browser.</p>
+<iframe id="preview" class="preview" sandbox="allow-scripts"></iframe>
+<p class="small">For safety, preview scripts run inside a sandboxed frame.</p>
+</div>
+</div>
+</section>
+
+<section id="converter" class="tabpage hide">
+<div class="layout">
+<div class="panel">
+<h2>Text to HTML Converter</h2>
+<p class="sub">Convert plain text into a simple HTML page.</p>
+<label for="plainText">Enter text</label>
+<textarea id="plainText" placeholder="Type or paste your text here..." style="min-height:240px;font-family:inherit"></textarea>
+<button class="btn primary" id="convertBtn" style="margin-top:10px">Convert to HTML</button>
+</div>
+
+<div class="panel">
+<h2>Converted HTML</h2>
+<textarea id="converted" spellcheck="false" style="min-height:240px"></textarea>
+<div class="row" style="margin-top:10px">
+<button class="btn" id="useConverted">Open in Editor</button>
+<button class="btn" id="copyConverted">Copy HTML</button>
+<button class="btn" id="downloadConverted">Download</button>
+</div>
+</div>
+</div>
+</section>
+
+<section id="builder" class="tabpage hide">
+<div class="layout">
+<div class="panel">
+<h2>Build Android APK</h2>
+<p class="sub">The current editor HTML and selected assets are sent to your private build service.</p>
+
+<label for="appName">App Name</label>
+<input id="appName" maxlength="40" value="HTML TOOL PRO" placeholder="Example: My Website App">
+
+<label for="packageName">Package Name</label>
+<input id="packageName" value="com.jaydebdigital.htmltoolpro" placeholder="com.example.myapp">
+<div class="fieldhint">Use a unique format, e.g. com.yourname.appname</div>
+
+<label for="versionName">Version</label>
+<input id="versionName" value="1.0.0" placeholder="1.0.0">
+
+<label>App Icon (PNG/JPG/WebP)</label>
+<div class="filebox">
+<input id="appIcon" type="file" accept="image/png,image/jpeg,image/webp">
+<div class="fieldhint" id="iconName">No icon selected. A default icon will be used.</div>
+</div>
+
+<label>Website Images</label>
+<div class="filebox">
+<input id="images" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/avif" multiple>
+<div class="fieldhint">Selected images are packaged in the app under images/. Add them to your HTML with src="images/filename".</div>
+<div class="thumbs" id="thumbs"></div>
+</div>
+
+<div class="notice" style="margin-top:14px">
+Before building, save your latest changes in the HTML Editor. The builder uses the HTML currently in the editor. Images are included as separate files; add their relative paths in your HTML.
+</div>
+
+<button class="btn primary" id="buildBtn" style="width:100%;margin-top:15px">Create APK</button>
+</div>
+
+<div class="panel">
+<h2>Build Status</h2>
+<p class="sub">Keep this page open while GitHub Actions builds your app.</p>
+<div class="progress"><i id="bar"></i></div>
+<div class="log" id="buildLog">Checking backend configuration...</div>
+<div class="row" style="margin-top:14px">
+<button class="btn" id="checkBtn" disabled>Check Status</button>
+<button class="btn green" id="downloadBtn" disabled>Download APK package</button>
+</div>
+<p class="small" style="margin-top:12px">GitHub stores build artifacts for 7 days. The download is a ZIP; extract it to get the APK file.</p>
+</div>
+</div>
+</section>
+</main>
+
+<script>
+const API_BASE = "https://html-tool-pro-api.jaydebbarua05.workers.dev";
+
+const $ = id => document.getElementById(id);
+
+const sample = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My First Website</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f0f7ff;padding:30px;color:#17324d}
+main{max-width:650px;margin:auto;background:white;padding:25px;border-radius:16px}
+button{background:#1677d2;color:white;border:0;padding:10px 16px;border-radius:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Hello from HTML TOOL PRO!</h1>
+<p>Edit this page and press Run Preview.</p>
+<button onclick="alert('It works!')">Test button</button>
+</main>
+</body>
+</html>`;
+
+let selectedImages = [];
+let activeBuildId = "";
+let pollTimer = null;
+
+function setStatus(t,ok=false){
+  $("connection").textContent=t;
+  $("connection").style.color=ok?"#4bd49a":"#ffd27a";
+}
+
+function runPreview(){
+  $("preview").srcdoc=$("editor").value;
+}
+
+/*
+  NEW DOWNLOAD HANDLER
+
+  Android app:
+  Blob -> Base64 -> AndroidDownloader -> MediaStore Downloads
+
+  Normal browser:
+  Blob -> normal browser download
+*/
+
+function saveBlob(blob,fileName,mimeType){
+  return new Promise((resolve,reject)=>{
+
+    if(!blob || blob.size===0){
+      reject(new Error("Downloaded file is empty"));
+      return;
+    }
+
+    if(blob.size>30*1024*1024){
+      reject(new Error("File exceeds 30 MB Android download limit"));
+      return;
+    }
+
+    const androidBridge=window.AndroidDownloader;
+
+    if(androidBridge && typeof androidBridge.saveBase64File==="function"){
+
+      const reader=new FileReader();
+
+      reader.onload=()=>{
+        try{
+          const result=String(reader.result||"");
+          const comma=result.indexOf(",");
+
+          if(comma<0){
+            reject(new Error("Could not convert file"));
+            return;
+          }
+
+          const base64=result.substring(comma+1);
+
+          androidBridge.saveBase64File(
+            base64,
+            fileName,
+            mimeType||blob.type||"application/octet-stream"
+          );
+
+          resolve("android");
+
+        }catch(error){
+          reject(error);
+        }
+      };
+
+      reader.onerror=()=>{
+        reject(new Error("Could not read downloaded file"));
+      };
+
+      reader.readAsDataURL(blob);
+      return;
+    }
+
+    try{
+      const objectUrl=URL.createObjectURL(blob);
+      const a=document.createElement("a");
+
+      a.href=objectUrl;
+      a.download=fileName;
+      a.style.display="none";
+
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),10000);
+
+      resolve("browser");
+
+    }catch(error){
+      reject(error);
+    }
+  });
+}
+
+async function downloadText(name,text){
+  const blob=new Blob(
+    [text],
+    {type:"text/html;charset=utf-8"}
+  );
+
+  try{
+    await saveBlob(blob,name,"text/html");
+  }catch(error){
+    alert("Download failed: "+error.message);
+  }
+}
+
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
+  document.querySelectorAll(".tabpage").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));
+  if(b.dataset.tab==="builder")checkConfig();
+}));
+
+$("sampleBtn").onclick=()=>{
+  $("editor").value=sample;
+  runPreview();
+};
+
+$("clearBtn").onclick=()=>{
+  $("editor").value="";
+  runPreview();
+};
+
+$("runBtn").onclick=runPreview;
+
+$("copyBtn").onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText($("editor").value);
+    $("copyBtn").textContent="Copied!";
+    setTimeout(()=>$("copyBtn").textContent="Copy Code",1300);
+  }catch(e){
+    alert("Copy failed. Select and copy the code manually.");
+  }
+};
+
+$("saveBtn").onclick=()=>downloadText("website.html",$("editor").value);
+
+$("htmlFile").onchange=async e=>{
+  const f=e.target.files[0];
+  if(f){
+    $("editor").value=await f.text();
+    runPreview();
+  }
+};
+
+$("convertBtn").onclick=()=>{
+  const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const body=esc($("plainText").value).split(/\r?\n/).map(x=>x?`<p>${x}</p>`:"").join("\n");
+
+  $("converted").value=`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Converted Text</title>
+</head>
+<body>
+${body}
+</body>
+</html>`;
+};
+
+$("useConverted").onclick=()=>{
+  $("editor").value=$("converted").value;
+  document.querySelector('[data-tab="viewer"]').click();
+  runPreview();
+};
+
+$("copyConverted").onclick=()=>{
+  navigator.clipboard.writeText($("converted").value).catch(()=>alert("Copy unavailable"));
+};
+
+$("downloadConverted").onclick=()=>{
+  downloadText("converted.html",$("converted").value);
+};
+
+$("appIcon").onchange=()=>{
+  $("iconName").textContent=$("appIcon").files[0]?.name||"No icon selected.";
+};
+
+$("images").onchange=()=>{
+  selectedImages=[...$("images").files];
+  renderImages();
+};
+
+function renderImages(){
+  $("thumbs").innerHTML="";
+
+  selectedImages.forEach((f,i)=>{
+    const d=document.createElement("div");
+    d.className="thumb";
+
+    const img=document.createElement("img");
+    img.src=URL.createObjectURL(f);
+
+    const btn=document.createElement("button");
+    btn.textContent="×";
+
+    btn.onclick=()=>{
+      selectedImages.splice(i,1);
+      renderImages();
+    };
+
+    const sp=document.createElement("span");
+    sp.textContent=f.name;
+
+    d.append(img,btn,sp);
+    $("thumbs").append(d);
+  });
+}
+
+function checkConfig(){
+  const good=API_BASE.startsWith("https://")&&!API_BASE.includes("YOUR-WORKER-URL");
+
+  setStatus(
+    good?"Build service URL configured":"Backend not configured",
+    good
+  );
+
+  if(good){
+    $("buildLog").textContent="Worker URL configured. Backend connection will be checked when you create a build.";
+  }else{
+    $("buildLog").textContent="Set API_BASE near the bottom of web/index.html to your deployed Worker URL.";
+  }
+
+  return good;
+}
+
+function validPackage(v){
+  return /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(v);
+}
+
+function log(t){
+  $("buildLog").textContent=t;
+}
+
+function progress(n){
+  $("bar").style.width=n+"%";
+}
+
+async function api(path,opts={}){
+  const r=await fetch(API_BASE+path,opts);
+
+  let data;
+
+  try{
+    data=await r.json();
+  }catch{
+    throw new Error("Server returned an unreadable response");
+  }
+
+  if(!r.ok){
+    throw new Error(data.error||("HTTP "+r.status));
+  }
+
+  return data;
+}
+
+$("buildBtn").onclick=async()=>{
+
+  if(!checkConfig()){
+    log("Setup required: configure the Cloudflare Worker URL first.");
+    return;
+  }
+
+  const appName=$("appName").value.trim();
+  const pkg=$("packageName").value.trim();
+  const ver=$("versionName").value.trim();
+
+  if(!appName||appName.length>40){
+    alert("App Name is required (maximum 40 characters).");
+    return;
+  }
+
+  if(!validPackage(pkg)){
+    alert("Package Name format is invalid. Example: com.example.myapp");
+    return;
+  }
+
+  if(!/^\d+(\.\d+){0,2}$/.test(ver)){
+    alert("Version must look like 1.0.0");
+    return;
+  }
+
+  if(!$("editor").value.trim()){
+    alert("HTML code is empty.");
+    return;
+  }
+
+  const total=selectedImages.reduce((n,f)=>n+f.size,0);
+
+  if(total>20*1024*1024){
+    alert("Selected images are over 20 MB in total.");
+    return;
+  }
+
+  if($("appIcon").files[0]&&$("appIcon").files[0].size>5*1024*1024){
+    alert("App icon must be under 5 MB.");
+    return;
+  }
+
+  const fd=new FormData();
+
+  fd.append("app_name",appName);
+  fd.append("package_name",pkg);
+  fd.append("version_name",ver);
+  fd.append("html",$("editor").value);
+
+  selectedImages.forEach(f=>fd.append("images",f,f.name));
+
+  if($("appIcon").files[0]){
+    fd.append("icon",$("appIcon").files[0],$("appIcon").files[0].name);
+  }
+
+  $("buildBtn").disabled=true;
+  $("checkBtn").disabled=true;
+  $("downloadBtn").disabled=true;
+
+  progress(8);
+  log("Uploading website files to your private GitHub repository...");
+
+  try{
+    const result=await api("/api/build",{
+      method:"POST",
+      body:fd
+    });
+
+    activeBuildId=result.build_id;
+
+    if(!activeBuildId){
+      throw new Error("Build ID was not returned by the server.");
+    }
+
+    progress(25);
+
+    log(
+      "Upload complete. GitHub Actions build started.\n"+
+      "Build ID: "+activeBuildId+
+      "\nChecking build status..."
+    );
+
+    $("checkBtn").disabled=false;
+    pollStatus();
+
+  }catch(e){
+    log("Build request failed: "+e.message);
+    progress(0);
+    $("buildBtn").disabled=false;
+  }
+};
+
+async function pollStatus(){
+
+  if(!activeBuildId)return;
+
+  try{
+    const s=await api(
+      "/api/status?build_id="+encodeURIComponent(activeBuildId)
+    );
+
+    if(s.status==="queued"||s.status==="in_progress"){
+
+      progress(s.status==="queued"?35:65);
+
+      log(
+        "GitHub build: "+s.status+
+        "\nBuild ID: "+activeBuildId
+      );
+
+      pollTimer=setTimeout(pollStatus,10000);
+
+    }else if(s.status==="completed"){
+
+      if(s.conclusion==="success"){
+
+        progress(100);
+
+        log(
+          "Build successful!\n"+
+          "Press Download APK package below."
+        );
+
+        $("downloadBtn").disabled=false;
+
+      }else{
+
+        progress(100);
+
+        log(
+          "Build finished: "+s.conclusion+
+          "\nOpen GitHub Actions to inspect the build log."
+        );
+      }
+
+      $("buildBtn").disabled=false;
+
+    }else{
+
+      log("Waiting for GitHub to register this build...");
+      pollTimer=setTimeout(pollStatus,10000);
+    }
+
+  }catch(e){
+
+    log("Status check failed: "+e.message);
+    $("buildBtn").disabled=false;
+  }
+}
+
+$("checkBtn").onclick=()=>{
+  if(pollTimer)clearTimeout(pollTimer);
+  pollStatus();
+};
+
+/*
+  FIXED APK PACKAGE DOWNLOAD
+
+  Fetch ZIP from Cloudflare Worker.
+  Android APK app saves it using AndroidDownloader.
+  Normal browser downloads it normally.
+*/
+
+$("downloadBtn").onclick=async()=>{
+
+  if(!activeBuildId)return;
+
+  $("downloadBtn").disabled=true;
+  log("Downloading APK package...");
+
+  try{
+
+    const url=
+      API_BASE+
+      "/api/download?build_id="+
+      encodeURIComponent(activeBuildId);
+
+    const response=await fetch(url);
+
+    if(!response.ok){
+
+      const errorData=await response.json().catch(()=>({}));
+
+      throw new Error(
+        errorData.error||("Download server error: "+response.status)
+      );
+    }
+
+    const blob=await response.blob();
+
+    if(!blob || blob.size===0){
+      throw new Error("The ZIP file received from server is empty.");
+    }
+
+    const fileName=
+      "HTML-TOOL-PRO-"+activeBuildId+".zip";
+
+    const result=await saveBlob(
+      blob,
+      fileName,
+      "application/zip"
+    );
+
+    if(result==="android"){
+
+      log(
+        "Download sent to Android storage.\n"+
+        "Check your phone's Downloads folder.\n"+
+        "File: "+fileName
+      );
+
+    }else{
+
+      log(
+        "Download started in browser.\n"+
+        "File: "+fileName
+      );
+    }
+
+  }catch(e){
+
+    log("Download failed: "+e.message);
+
+  }finally{
+
+    $("downloadBtn").disabled=false;
+  }
+};
+
+$("editor").value=sample;
+runPreview();
+checkConfig();
+
+</script>
+</body>
+</html>
