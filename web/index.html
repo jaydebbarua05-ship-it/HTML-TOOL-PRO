@@ -6,71 +6,182 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0b1220">
 <title>HTML TOOL PRO</title>
+
 <style>
 *{box-sizing:border-box}
-:root{--bg:#0b1220;--panel:#121d30;--line:#263852;--text:#eef5ff;--muted:#9aabc2;--blue:#3978ff;--green:#19bd86}
-body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif;padding-bottom:85px}
-header{padding:20px 16px;background:#111d30;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+:root{
+--bg:#0b1220;
+--panel:#121d30;
+--line:#263852;
+--text:#eef5ff;
+--muted:#9aabc2;
+--blue:#3978ff;
+--green:#19bd86
+}
+body{
+margin:0;
+background:var(--bg);
+color:var(--text);
+font-family:Arial,sans-serif;
+padding-bottom:85px
+}
+header{
+padding:20px 16px;
+background:#111d30;
+border-bottom:1px solid var(--line);
+position:sticky;
+top:0;
+z-index:5
+}
 .brand{font-size:22px;font-weight:800;letter-spacing:.4px}
 .brand span{color:#5d91ff}
 header p{margin:5px 0 0;color:var(--muted);font-size:12px}
 main{padding:15px;max-width:700px;margin:auto}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px;margin-bottom:15px}
+.panel{
+background:var(--panel);
+border:1px solid var(--line);
+border-radius:15px;
+padding:15px;
+margin-bottom:15px
+}
 h2{font-size:17px;margin:0 0 13px}
-label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
-input,textarea,select{width:100%;background:#091323;color:white;border:1px solid var(--line);border-radius:9px;padding:12px;font:14px Arial;outline:none}
-textarea{min-height:230px;resize:vertical;font-family:monospace;line-height:1.5}
-button{border:0;border-radius:9px;padding:12px 14px;background:var(--blue);color:white;font-weight:700;font-size:13px;cursor:pointer}
-button:disabled{opacity:.45}
+label{
+display:block;
+font-size:12px;
+color:var(--muted);
+margin:12px 0 6px
+}
+input,textarea,select{
+width:100%;
+background:#091323;
+color:white;
+border:1px solid var(--line);
+border-radius:9px;
+padding:12px;
+font:14px Arial;
+outline:none
+}
+textarea{
+min-height:230px;
+resize:vertical;
+font-family:monospace;
+line-height:1.5
+}
+button{
+border:0;
+border-radius:9px;
+padding:12px 14px;
+background:var(--blue);
+color:white;
+font-weight:700;
+font-size:13px;
+cursor:pointer
+}
+button:disabled{opacity:.45;cursor:not-allowed}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .secondary{background:#263852}
 .green{background:#098b65}
-.danger{background:#a93d4b}
-.tabbar{position:fixed;bottom:0;left:0;right:0;background:#101c2e;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:9px 3px calc(9px + env(safe-area-inset-bottom));z-index:10}
+.tabbar{
+position:fixed;
+bottom:0;
+left:0;
+right:0;
+background:#101c2e;
+border-top:1px solid var(--line);
+display:grid;
+grid-template-columns:repeat(4,1fr);
+padding:9px 3px calc(9px + env(safe-area-inset-bottom));
+z-index:10
+}
 .tab{background:transparent;color:#9aabc2;padding:8px 2px;font-size:11px}
 .tab.active{color:#6fa0ff}
 .tab b{display:block;font-size:19px;margin-bottom:4px}
 .page{display:none}
 .page.active{display:block}
-#preview{width:100%;height:350px;background:white;border:0;border-radius:9px}
-#status{font-size:12px;color:#9aabc2;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;line-height:1.5}
+#preview{
+width:100%;
+height:350px;
+background:white;
+border:0;
+border-radius:9px
+}
+#status{
+font-size:12px;
+color:#9aabc2;
+white-space:pre-wrap;
+overflow-wrap:anywhere;
+margin-top:12px;
+line-height:1.5
+}
 .small{font-size:11px;color:var(--muted);line-height:1.5}
 .cardgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.toolcard{background:#17263c;border:1px solid var(--line);padding:16px;border-radius:12px;text-align:left}
+.toolcard{
+background:#17263c;
+border:1px solid var(--line);
+padding:16px;
+border-radius:12px;
+text-align:left
+}
 .toolcard strong{display:block;margin-bottom:6px}
 .toolcard span{font-size:11px;color:var(--muted)}
 </style>
 </head>
+
 <body>
 
 <header>
-  <div class="brand">HTML <span>TOOL PRO</span></div>
-  <p>Professional HTML Editor & APK Builder</p>
+<div class="brand">HTML <span>TOOL PRO</span></div>
+<p>Professional HTML Editor & APK Builder</p>
 </header>
 
 <main>
 
+<!-- HOME -->
 <section class="page active" id="home">
-  <div class="panel">
-    <h2>Welcome to HTML TOOL PRO</h2>
-    <p class="small">Edit HTML, preview your website and create Android APK packages.</p>
-    <div class="cardgrid">
-      <button class="toolcard" onclick="showPage('editor')"><strong>⌨ HTML Editor</strong><span>Write and edit code</span></button>
-      <button class="toolcard" onclick="showPage('text')"><strong>📝 Text to HTML</strong><span>Convert text to HTML</span></button>
-      <button class="toolcard" onclick="showPage('previewPage')"><strong>🌐 Preview</strong><span>View your website</span></button>
-      <button class="toolcard" onclick="showPage('builder')"><strong>📦 APK Builder</strong><span>Create Android APK</span></button>
-    </div>
-  </div>
-  <div class="panel">
-    <h2>About</h2>
-    <p class="small">HTML TOOL PRO helps you write HTML, preview websites and send projects to the APK Builder.</p>
-  </div>
+<div class="panel">
+<h2>Welcome to HTML TOOL PRO</h2>
+<p class="small">
+Edit HTML, preview your website and create Android APK packages.
+</p>
+
+<div class="cardgrid">
+<button class="toolcard" onclick="showPage('editor')">
+<strong>⌨ HTML Editor</strong>
+<span>Write and edit code</span>
+</button>
+
+<button class="toolcard" onclick="showPage('text')">
+<strong>📝 Text to HTML</strong>
+<span>Convert text to HTML</span>
+</button>
+
+<button class="toolcard" onclick="openPreview()">
+<strong>🌐 Preview</strong>
+<span>View your website</span>
+</button>
+
+<button class="toolcard" onclick="showPage('builder')">
+<strong>📦 APK Builder</strong>
+<span>Create Android APK</span>
+</button>
+</div>
+</div>
+
+<div class="panel">
+<h2>About</h2>
+<p class="small">
+HTML TOOL PRO helps you write HTML, preview websites
+and send projects to the APK Builder.
+</p>
+</div>
 </section>
 
+<!-- EDITOR -->
 <section class="page" id="editor">
-  <div class="panel">
-    <h2>HTML Viewer & Editor</h2>
-    <textarea id="editorCode" spellcheck="false" placeholder="Write your HTML code here..."><!DOCTYPE html>
+<div class="panel">
+<h2>HTML Viewer & Editor</h2>
+
+<textarea id="editorCode" spellcheck="false" placeholder="Write your HTML code here..."><!DOCTYPE html>
 <html>
 <head>
 <title>My Website</title>
@@ -80,267 +191,440 @@ button:disabled{opacity:.45}
 <p>My first HTML website.</p>
 </body>
 </html></textarea>
-    <div class="btnrow">
-      <button onclick="runPreview()">▶ Run Preview</button>
-      <button class="secondary" onclick="copyCode()">Copy Code</button>
-      <button class="secondary" onclick="downloadHTML()">Download HTML</button>
-    </div>
-    <p id="editorStatus" class="small"></p>
-  </div>
+
+<div class="btnrow">
+<button onclick="runPreview(true)">▶ Run Preview</button>
+<button class="secondary" onclick="copyCode()">Copy Code</button>
+<button class="secondary" onclick="downloadHTML()">Download HTML</button>
+</div>
+
+<p id="editorStatus" class="small"></p>
+</div>
 </section>
 
+<!-- PREVIEW -->
 <section class="page" id="previewPage">
-  <div class="panel">
-    <h2>Website Preview</h2>
-    <iframe id="preview" sandbox="allow-scripts allow-forms allow-modals"></iframe>
-    <div class="btnrow">
-      <button onclick="runPreview()">Refresh Preview</button>
-    </div>
-  </div>
+<div class="panel">
+<h2>Website Preview</h2>
+
+<iframe
+id="preview"
+sandbox="allow-scripts allow-forms allow-modals allow-popups"
+></iframe>
+
+<div class="btnrow">
+<button onclick="runPreview(false)">↻ Refresh Preview</button>
+<button class="secondary" onclick="showPage('editor')">Back to Editor</button>
+</div>
+</div>
 </section>
 
+<!-- TEXT TO HTML -->
 <section class="page" id="text">
-  <div class="panel">
-    <h2>Text to HTML</h2>
-    <label>Enter your text</label>
-    <textarea id="plainText" placeholder="Write your text here..." style="min-height:130px"></textarea>
-    <div class="btnrow">
-      <button onclick="convertText()">Convert to HTML</button>
-    </div>
-    <label>Generated HTML</label>
-    <textarea id="convertedHTML" style="min-height:160px"></textarea>
-    <div class="btnrow">
-      <button class="secondary" onclick="useConverted()">Use in Editor</button>
-      <button class="secondary" onclick="copyConverted()">Copy HTML</button>
-    </div>
-  </div>
+<div class="panel">
+<h2>Text to HTML</h2>
+
+<label>Enter your text</label>
+<textarea
+id="plainText"
+placeholder="Write your text here..."
+style="min-height:130px"
+></textarea>
+
+<div class="btnrow">
+<button onclick="convertText()">Convert to HTML</button>
+</div>
+
+<label>Generated HTML</label>
+<textarea
+id="convertedHTML"
+style="min-height:160px"
+></textarea>
+
+<div class="btnrow">
+<button class="secondary" onclick="useConverted()">Use in Editor</button>
+<button class="secondary" onclick="copyConverted()">Copy HTML</button>
+</div>
+</div>
 </section>
 
+<!-- APK BUILDER -->
 <section class="page" id="builder">
-  <div class="panel">
-    <h2>Android APK Builder</h2>
-    <p class="small">Create an APK from the HTML code currently in the Editor.</p>
+<div class="panel">
+<h2>Android APK Builder</h2>
 
-    <label>App Name</label>
-    <input id="appName" value="My HTML App" maxlength="40">
+<p class="small">
+Create an APK from the HTML code currently in the Editor.
+</p>
 
-    <label>Package Name</label>
-    <input id="packageName" value="com.example.myhtmlapp">
+<label>App Name</label>
+<input id="appName" value="HTML TOOL PRO" maxlength="40">
 
-    <label>Version Name</label>
-    <input id="versionName" value="1.0.0">
+<label>Package Name</label>
+<input id="packageName" value="com.htmltoolpro.app">
 
-    <label>App Icon (Optional)</label>
-    <input id="appIcon" type="file" accept="image/png,image/jpeg,image/webp">
+<label>Version Name</label>
+<input id="versionName" value="1.0.0">
 
-    <label>Website Images (Optional)</label>
-    <input id="images" type="file" accept="image/*" multiple>
-    <p class="small">Image references in your HTML should use images/filename.</p>
+<label>App Icon (Optional)</label>
+<input id="appIcon" type="file" accept="image/png,image/jpeg,image/webp">
 
-    <div class="btnrow">
-      <button class="green" id="buildBtn" onclick="startBuild()">Build APK</button>
-      <button class="secondary" id="downloadBtn" disabled onclick="downloadAPK()">Download APK Package</button>
-    </div>
-    <div id="status">Ready.</div>
-  </div>
+<label>Website Images (Optional)</label>
+<input id="images" type="file" accept="image/*" multiple>
+
+<p class="small">
+Image references in your HTML should use images/filename.
+</p>
+
+<div class="btnrow">
+<button class="green" id="buildBtn" onclick="startBuild()">Build APK</button>
+
+<button
+class="secondary"
+id="downloadBtn"
+disabled
+onclick="downloadAPK()"
+>Download APK Package</button>
+</div>
+
+<div id="status">Ready.</div>
+</div>
 </section>
 
 </main>
 
+<!-- BOTTOM NAVIGATION -->
 <nav class="tabbar">
-  <button class="tab active" data-page="home" onclick="showPage('home')"><b>⌂</b>Home</button>
-  <button class="tab" data-page="editor" onclick="showPage('editor')"><b>⌨</b>Editor</button>
-  <button class="tab" data-page="text" onclick="showPage('text')"><b>文</b>Text HTML</button>
-  <button class="tab" data-page="builder" onclick="showPage('builder')"><b>▣</b>APK Builder</button>
+<button class="tab active" data-page="home" onclick="showPage('home')">
+<b>⌂</b>Home
+</button>
+
+<button class="tab" data-page="editor" onclick="showPage('editor')">
+<b>⌨</b>Editor
+</button>
+
+<button class="tab" data-page="text" onclick="showPage('text')">
+<b>文</b>Text HTML
+</button>
+
+<button class="tab" data-page="builder" onclick="showPage('builder')">
+<b>▣</b>APK Builder
+</button>
 </nav>
 
 <script>
-const API_BASE="https://html-tool-pro-api.jaydebbarua05.workers.dev";
-const $=id=>document.getElementById(id);
-let activeBuildId="";
-let pollTimer=null;
+const API_BASE =
+"https://html-tool-pro-api.jaydebbarua05.workers.dev";
+
+const $ = id => document.getElementById(id);
+
+let activeBuildId = "";
+let pollTimer = null;
+
+/* PAGE NAVIGATION */
 
 function showPage(id){
-  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
-  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.page===id));
-  $(id).classList.add("active");
-  if(id==="previewPage")runPreview();
+document.querySelectorAll(".page").forEach(page=>{
+page.classList.remove("active");
+});
+
+document.querySelectorAll(".tab").forEach(tab=>{
+tab.classList.toggle("active",tab.dataset.page===id);
+});
+
+$(id).classList.add("active");
 }
 
-function runPreview(){
-  $("preview").srcdoc=$("editorCode").value;
+/* PREVIEW */
+
+function runPreview(openPreview=false){
+
+const code = $("editorCode").value;
+
+$("preview").srcdoc = code;
+
+if(openPreview){
+showPage("previewPage");
 }
+}
+
+function openPreview(){
+runPreview(true);
+}
+
+/* COPY CODE */
 
 async function copyCode(){
-  try{
-    await navigator.clipboard.writeText($("editorCode").value);
-    $("editorStatus").textContent="Code copied.";
-  }catch(e){
-    $("editorStatus").textContent="Copy failed. Please select and copy manually.";
-  }
+try{
+await navigator.clipboard.writeText($("editorCode").value);
+$("editorStatus").textContent="Code copied successfully.";
+}catch(e){
+$("editorStatus").textContent="Copy failed. Please copy manually.";
+}
 }
 
+/* DOWNLOAD HTML */
+
 function downloadFile(content,name,type){
-  const blob=new Blob([content],{type});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  a.href=url;
-  a.download=name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),3000);
+
+const blob = new Blob([content],{type});
+const url = URL.createObjectURL(blob);
+
+const a = document.createElement("a");
+a.href = url;
+a.download = name;
+
+document.body.appendChild(a);
+a.click();
+a.remove();
+
+setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
 
 function downloadHTML(){
-  downloadFile($("editorCode").value,"index.html","text/html");
+downloadFile(
+$("editorCode").value,
+"index.html",
+"text/html"
+);
 }
 
+/* TEXT TO HTML */
+
 function escapeHTML(s){
-  return s.replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-  }[c]));
+return s.replace(/[&<>"']/g,c=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+}[c]));
 }
 
 function convertText(){
-  const text=$("plainText").value;
-  $("convertedHTML").value="<h1>My Page</h1>\n<p>"+
-    text.split("\n").map(escapeHTML).join("<br>\n")+
-    "</p>";
+
+const text = $("plainText").value;
+
+$("convertedHTML").value =
+"<h1>My Page</h1>\n<p>"+
+text.split("\n").map(escapeHTML).join("<br>\n")+
+"</p>";
 }
 
 function useConverted(){
-  $("editorCode").value=$("convertedHTML").value;
-  showPage("editor");
+$("editorCode").value = $("convertedHTML").value;
+showPage("editor");
 }
 
 async function copyConverted(){
-  try{
-    await navigator.clipboard.writeText($("convertedHTML").value);
-  }catch(e){}
+try{
+await navigator.clipboard.writeText($("convertedHTML").value);
+}catch(e){
+alert("Copy failed.");
 }
+}
+
+/* STATUS */
 
 function log(message){
-  $("status").textContent=message;
+$("status").textContent = message;
 }
+
+/* API */
 
 async function api(path,options={}){
-  const response=await fetch(API_BASE+path,options);
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||"Request failed: "+response.status);
-  return data;
+
+const response = await fetch(API_BASE+path,options);
+
+const data = await response.json().catch(()=>({}));
+
+if(!response.ok){
+throw new Error(data.error || "Request failed: "+response.status);
 }
+
+return data;
+}
+
+/* BUILD APK */
 
 async function startBuild(){
-  clearInterval(pollTimer);
-  activeBuildId="";
-  $("downloadBtn").disabled=true;
-  $("buildBtn").disabled=true;
 
-  try{
-    const appName=$("appName").value.trim();
-    const packageName=$("packageName").value.trim();
-    const versionName=$("versionName").value.trim();
+clearInterval(pollTimer);
 
-    if(!appName||!packageName||!versionName)
-      throw new Error("Please complete all app settings.");
+activeBuildId = "";
+$("downloadBtn").disabled = true;
+$("buildBtn").disabled = true;
 
-    const fd=new FormData();
-    fd.append("app_name",appName);
-    fd.append("package_name",packageName);
-    fd.append("version_name",versionName);
-    fd.append("html",$("editorCode").value);
+try{
 
-    const icon=$("appIcon").files[0];
-    if(icon)fd.append("icon",icon);
+const appName = $("appName").value.trim();
+const packageName = $("packageName").value.trim();
+const versionName = $("versionName").value.trim();
 
-    for(const file of $("images").files){
-      fd.append("images",file);
-    }
-
-    log("Uploading website files and starting APK build...");
-
-    const result=await api("/api/build",{method:"POST",body:fd});
-    activeBuildId=result.build_id;
-
-    log("Build started successfully.\nBuild ID: "+activeBuildId+"\nChecking build status...");
-    pollStatus();
-    pollTimer=setInterval(pollStatus,10000);
-
-  }catch(e){
-    log("Build failed: "+e.message);
-    $("buildBtn").disabled=false;
-  }
+if(!appName || !packageName || !versionName){
+throw new Error("Please complete all app settings.");
 }
+
+const fd = new FormData();
+
+fd.append("app_name",appName);
+fd.append("package_name",packageName);
+fd.append("version_name",versionName);
+fd.append("html",$("editorCode").value);
+
+const icon = $("appIcon").files[0];
+
+if(icon){
+fd.append("icon",icon);
+}
+
+for(const file of $("images").files){
+fd.append("images",file);
+}
+
+log("Uploading website files and starting APK build...");
+
+const result = await api("/api/build",{
+method:"POST",
+body:fd
+});
+
+activeBuildId = result.build_id;
+
+log(
+"Build started successfully.\n"+
+"Build ID: "+activeBuildId+
+"\nChecking build status..."
+);
+
+await pollStatus();
+
+if(activeBuildId){
+pollTimer = setInterval(pollStatus,10000);
+}
+
+}catch(e){
+
+log("Build failed: "+e.message);
+$("buildBtn").disabled = false;
+
+}
+}
+
+/* CHECK BUILD STATUS */
 
 async function pollStatus(){
-  if(!activeBuildId)return;
 
-  try{
-    const s=await api("/api/status?build_id="+encodeURIComponent(activeBuildId));
+if(!activeBuildId)return;
 
-    if(s.status==="queued"||s.status==="in_progress"){
-      log("Build status: "+s.status+"\nPlease wait...");
-      return;
-    }
+try{
 
-    if(s.status==="completed"&&s.conclusion==="success"){
-      clearInterval(pollTimer);
-      $("buildBtn").disabled=false;
-      $("downloadBtn").disabled=false;
-      log("APK build successful!\nYour package is ready to download.");
-      return;
-    }
+const s = await api(
+"/api/status?build_id="+encodeURIComponent(activeBuildId)
+);
 
-    if(s.status==="completed"){
-      clearInterval(pollTimer);
-      $("buildBtn").disabled=false;
-      log("Build failed.\n"+(s.message||s.conclusion||"Unknown error"));
-      return;
-    }
+if(s.status==="queued" || s.status==="in_progress"){
 
-    log("Build status: "+s.status);
+log("Build status: "+s.status+"\nPlease wait...");
+return;
 
-  }catch(e){
-    log("Status check failed: "+e.message);
-  }
 }
+
+if(s.status==="completed" && s.conclusion==="success"){
+
+clearInterval(pollTimer);
+
+$("buildBtn").disabled = false;
+$("downloadBtn").disabled = false;
+
+log("APK build successful!\nYour package is ready to download.");
+
+return;
+
+}
+
+if(s.status==="completed"){
+
+clearInterval(pollTimer);
+
+$("buildBtn").disabled = false;
+
+log("Build failed.\n"+(s.message||s.conclusion||"Unknown error"));
+
+return;
+
+}
+
+log("Build status: "+s.status);
+
+}catch(e){
+
+log("Status check failed: "+e.message);
+
+}
+}
+
+/* DOWNLOAD APK PACKAGE */
 
 async function downloadAPK(){
-  if(!activeBuildId)return;
 
-  $("downloadBtn").disabled=true;
-  log("Preparing APK package download...");
+if(!activeBuildId)return;
 
-  try{
-    const response=await fetch(
-      API_BASE+"/api/download?build_id="+encodeURIComponent(activeBuildId)
-    );
+$("downloadBtn").disabled = true;
 
-    if(!response.ok){
-      const data=await response.json().catch(()=>({}));
-      throw new Error(data.error||"Download failed: "+response.status);
-    }
+log("Preparing APK package download...");
 
-    const blob=await response.blob();
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement("a");
-    a.href=url;
-    a.download="HTML-TOOL-PRO-"+activeBuildId+".zip";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+try{
 
-    setTimeout(()=>URL.revokeObjectURL(url),5000);
-    log("Download started.");
+const response = await fetch(
+API_BASE+"/api/download?build_id="+
+encodeURIComponent(activeBuildId)
+);
 
-  }catch(e){
-    log("Download failed: "+e.message);
-    $("downloadBtn").disabled=false;
-  }
+if(!response.ok){
+
+const data = await response.json().catch(()=>({}));
+
+throw new Error(
+data.error || "Download failed: "+response.status
+);
+
 }
 
-runPreview();
+const blob = await response.blob();
+
+if(!blob.size){
+throw new Error("Downloaded file is empty.");
+}
+
+const url = URL.createObjectURL(blob);
+
+const a = document.createElement("a");
+
+a.href = url;
+a.download = "HTML-TOOL-PRO-"+activeBuildId+".zip";
+
+document.body.appendChild(a);
+a.click();
+a.remove();
+
+setTimeout(()=>URL.revokeObjectURL(url),5000);
+
+log("Download started successfully.");
+
+}catch(e){
+
+log("Download failed: "+e.message);
+$("downloadBtn").disabled = false;
+
+}
+}
+
+/* INITIALIZE */
+
+$("preview").srcdoc = $("editorCode").value;
+
 </script>
+
 </body>
 </html>
