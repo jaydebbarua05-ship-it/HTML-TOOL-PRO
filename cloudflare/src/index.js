@@ -448,12 +448,22 @@ export default {
       let response;
 
       if (
+        url.pathname === "/" &&
+        request.method === "GET"
+      ) {
+        response = json({
+          ok: true,
+          service: "HTML TOOL PRO API",
+          status: "running"
+        });
+      } else if (
         url.pathname === "/api/health" &&
         request.method === "GET"
       ) {
         response = json({
           ok: true,
-          service: "HTML TOOL PRO API"
+          service: "HTML TOOL PRO API",
+          status: "running"
         });
       } else if (
         url.pathname === "/api/build" &&
@@ -476,12 +486,10 @@ export default {
           env,
           url.searchParams.get("build_id") || ""
         );
-      } else if (url.pathname.startsWith("/api/")) {
+      } else {
         response = json({
           error: "API route not found."
         }, 404);
-      } else {
-        return env.ASSETS.fetch(request);
       }
 
       return withCors(response, cors);
