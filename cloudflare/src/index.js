@@ -31,6 +31,7 @@ function corsHeaders(request, env) {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Accept",
+    "Access-Control-Expose-Headers": "Content-Disposition, Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -38,9 +39,11 @@ function corsHeaders(request, env) {
 
 function withCors(response, cors) {
   const headers = new Headers(response.headers);
+
   for (const [key, value] of Object.entries(cors)) {
     headers.set(key, value);
   }
+
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -99,6 +102,7 @@ async function gh(env, path, options = {}) {
 
   if (!response.ok) {
     const body = await response.text();
+
     throw new Error(
       "GitHub API " + response.status + ": " + body.slice(0, 500)
     );
@@ -292,6 +296,26 @@ async function build(request, env) {
   });
 }
 
+function isBuildArtifact(item, buildId) {
+  if (!item || item.expired) return false;
+
+  return (
+    item.name === `HTML-TOOL-PRO-${buildId}` ||
+    item.name === `LT-APK-${buildId}`
+  );
+}
+
+async function getBuildArtifact(env, run, buildId) {
+  const data = await gh(
+    env,
+    `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/runs/${run.id}/artifacts`
+  );
+
+  return (data.artifacts || []).find(
+    item => isBuildArtifact(item, buildId)
+  ) || null;
+}
+
 async function findRun(env, buildId) {
   if (!/^[a-f0-9]{32}$/.test(buildId)) {
     throw new Error("Invalid build ID.");
@@ -336,17 +360,13 @@ async function status(env, buildId) {
   };
 
   if (run.status === "completed" && run.conclusion === "success") {
-    const artifacts = await gh(
-      env,
-      `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/runs/${run.id}/artifacts`
-    );
-
-    const artifact = (artifacts.artifacts || []).find(
-      item => !item.expired && item.name.startsWith("LT-APK-")
-    );
+    const artifact = await getBuildArtifact(env, run, buildId);
 
     if (artifact) {
       result.artifact_id = artifact.id;
+      result.artifact_name = artifact.name;
+    } else {
+      result.message = "Build succeeded, but its ZIP artifact was not found.";
     }
   }
 
@@ -370,18 +390,11 @@ async function download(env, buildId) {
     }, 409);
   }
 
-  const data = await gh(
-    env,
-    `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/runs/${run.id}/artifacts`
-  );
-
-  const artifact = (data.artifacts || []).find(
-    item => !item.expired && item.name.startsWith("LT-APK-")
-  );
+  const artifact = await getBuildArtifact(env, run, buildId);
 
   if (!artifact) {
     return json({
-      error: "Build artifact was not found. Check GitHub Actions."
+      error: "Build artifact was not found. Check GitHub Actions artifact name."
     }, 404);
   }
 
@@ -399,17 +412,22 @@ async function download(env, buildId) {
   );
 
   if (!response.ok) {
+    const details = await response.text();
+
     return json({
-      error: "Artifact download failed: HTTP " + response.status
+      error: "Artifact download failed: HTTP " +
+        response.status + ". " + details.slice(0, 300)
     }, 502);
   }
 
   return new Response(response.body, {
+    status: 200,
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition":
         `attachment; filename="HTML-TOOL-PRO-${buildId}.zip"`,
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
     }
   });
 }
