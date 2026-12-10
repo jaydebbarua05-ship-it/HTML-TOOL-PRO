@@ -9,24 +9,29 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Build;
 import android.provider.MediaStore;
 import android.webkit.*;
 import android.widget.Toast;
-import android.database.Cursor;
 import android.util.Base64;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.net.URL;
 
 public class MainActivity extends Activity {
 
     private WebView webView;
     private ValueCallback<Uri[]> uploadCallback;
+
     private static final int FILE_REQUEST = 1001;
 
     private static final String WEBSITE_URL =
         "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
+
+    private static final String TRUSTED_HOST =
+        "jaydebbarua05-ship-it.github.io";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,19 +41,42 @@ public class MainActivity extends Activity {
         setContentView(webView);
 
         WebSettings settings = webView.getSettings();
+
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
 
         webView.addJavascriptInterface(
             new AndroidDownloader(),
             "AndroidDownloader"
         );
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+
+            @Override
+            public boolean shouldOverrideUrlLoading(
+                WebView view,
+                WebResourceRequest request) {
+
+                return handleNavigation(
+                    request.getUrl().toString()
+                );
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(
+                WebView view,
+                String url) {
+
+                return handleNavigation(url);
+            }
+        });
 
         webView.setWebChromeClient(new WebChromeClient() {
+
             @Override
             public boolean onShowFileChooser(
                 WebView view,
@@ -66,21 +94,31 @@ public class MainActivity extends Activity {
                         params.createIntent(),
                         FILE_REQUEST
                     );
+
                     return true;
+
                 } catch (Exception e) {
                     uploadCallback = null;
-                    return false;
+                    callback.onReceiveValue(null);
+                    showToast("File selection failed");
+                    return true;
                 }
             }
         });
 
-        webView.setDownloadListener((url, userAgent,
-            contentDisposition, mimeType, contentLength) -> {
+        webView.setDownloadListener((
+            url,
+            userAgent,
+            contentDisposition,
+            mimeType,
+            contentLength
+        ) -> {
 
             try {
                 if (url == null ||
                     !(url.startsWith("https://") ||
                       url.startsWith("http://"))) {
+
                     showToast("Unsupported download link");
                     return;
                 }
@@ -90,11 +128,18 @@ public class MainActivity extends Activity {
                         Context.DOWNLOAD_SERVICE
                     );
 
+                if (manager == null) {
+                    showToast("Download service unavailable");
+                    return;
+                }
+
                 DownloadManager.Request request =
                     new DownloadManager.Request(Uri.parse(url));
 
                 String name = URLUtil.guessFileName(
-                    url, contentDisposition, mimeType
+                    url,
+                    contentDisposition,
+                    mimeType
                 );
 
                 request.setTitle(name);
@@ -111,12 +156,20 @@ public class MainActivity extends Activity {
                     request.addRequestHeader("Cookie", cookies);
                 }
 
-                request.addRequestHeader("User-Agent", userAgent);
+                if (userAgent != null) {
+                    request.addRequestHeader(
+                        "User-Agent",
+                        userAgent
+                    );
+                }
+
                 request.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS, name
+                    Environment.DIRECTORY_DOWNLOADS,
+                    name
                 );
 
                 manager.enqueue(request);
+
                 showToast("Download started");
 
             } catch (Exception e) {
@@ -127,6 +180,45 @@ public class MainActivity extends Activity {
         webView.loadUrl(WEBSITE_URL);
     }
 
+    private boolean handleNavigation(String url) {
+
+        try {
+            Uri uri = Uri.parse(url);
+
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+
+            if ("https".equalsIgnoreCase(scheme) &&
+                TRUSTED_HOST.equalsIgnoreCase(host)) {
+
+                return false;
+            }
+
+            if ("http".equalsIgnoreCase(scheme) ||
+                "https".equalsIgnoreCase(scheme)) {
+
+                showToast("External link opened in browser");
+
+                Intent intent = new Intent(
+                    Intent.ACTION_VIEW,
+                    uri
+                );
+
+                startActivity(intent);
+                return true;
+            }
+
+            return true;
+
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /*
+     * Android JavaScript Download Bridge
+     */
+
     private class AndroidDownloader {
 
         @JavascriptInterface
@@ -136,79 +228,179 @@ public class MainActivity extends Activity {
             String mimeType) {
 
             try {
-                byte[] data = Base64.decode(base64, Base64.DEFAULT);
-
-                if (data.length > 30 * 1024 * 1024) {
-                    showToast("File is too large");
-                    return;
+                if (base64 == null || base64.isEmpty()) {
+                    throw new Exception("Empty file data");
                 }
 
-                String safeName = fileName.replaceAll(
-                    "[^a-zA-Z0-9._-]", "_"
+                byte[] data = Base64.decode(
+                    base64,
+                    Base64.DEFAULT
                 );
 
-                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                if (data.length == 0) {
+                    throw new Exception("File is empty");
+                }
 
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
-                    values.put(
-                        MediaStore.MediaColumns.MIME_TYPE,
-                        mimeType == null ? "application/octet-stream" : mimeType
+                if (data.length > 30 * 1024 * 1024) {
+                    throw new Exception("File exceeds 30 MB limit");
+                }
+
+                String safeName = sanitizeFileName(fileName);
+
+                String safeMimeType =
+                    (mimeType == null || mimeType.trim().isEmpty())
+                    ? "application/octet-stream"
+                    : mimeType;
+
+                if (Build.VERSION.SDK_INT >= 29) {
+
+                    saveUsingMediaStore(
+                        data,
+                        safeName,
+                        safeMimeType
                     );
-                    values.put(
-                        MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS
-                    );
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-
-                    Uri uri = getContentResolver().insert(
-                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                        values
-                    );
-
-                    if (uri == null) {
-                        throw new Exception("Cannot create download file");
-                    }
-
-                    try (OutputStream out =
-                        getContentResolver().openOutputStream(uri)) {
-                        if (out == null) {
-                            throw new Exception("Cannot write file");
-                        }
-                        out.write(data);
-                    }
-
-                    ContentValues done = new ContentValues();
-                    done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                    getContentResolver().update(uri, done, null, null);
 
                 } else {
 
-                    File folder = getExternalFilesDir(
-                        Environment.DIRECTORY_DOWNLOADS
+                    saveUsingAppFolder(
+                        data,
+                        safeName
                     );
-
-                    if (folder == null) {
-                        throw new Exception("Downloads folder unavailable");
-                    }
-
-                    File file = new File(folder, safeName);
-
-                    try (FileOutputStream out =
-                        new FileOutputStream(file)) {
-                        out.write(data);
-                    }
                 }
 
                 showToast("Download saved: " + safeName);
 
             } catch (Exception e) {
-                showToast("Download failed: " + e.getMessage());
+                showToast(
+                    "Download failed: " + e.getMessage()
+                );
             }
         }
     }
 
+    private String sanitizeFileName(String name) {
+
+        if (name == null || name.trim().isEmpty()) {
+            return "download.bin";
+        }
+
+        String safe = name.replaceAll(
+            "[^a-zA-Z0-9._-]",
+            "_"
+        );
+
+        if (safe.equals(".") || safe.equals("..")) {
+            return "download.bin";
+        }
+
+        return safe;
+    }
+
+    private void saveUsingMediaStore(
+        byte[] data,
+        String fileName,
+        String mimeType
+    ) throws Exception {
+
+        ContentValues values = new ContentValues();
+
+        values.put(
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            fileName
+        );
+
+        values.put(
+            MediaStore.MediaColumns.MIME_TYPE,
+            mimeType
+        );
+
+        values.put(
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            Environment.DIRECTORY_DOWNLOADS
+        );
+
+        values.put(
+            MediaStore.MediaColumns.IS_PENDING,
+            1
+        );
+
+        Uri uri = getContentResolver().insert(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            values
+        );
+
+        if (uri == null) {
+            throw new Exception("Cannot create download file");
+        }
+
+        try {
+            OutputStream out =
+                getContentResolver().openOutputStream(uri);
+
+            if (out == null) {
+                throw new Exception("Cannot open output file");
+            }
+
+            try (OutputStream stream = out) {
+                stream.write(data);
+                stream.flush();
+            }
+
+            ContentValues done = new ContentValues();
+
+            done.put(
+                MediaStore.MediaColumns.IS_PENDING,
+                0
+            );
+
+            getContentResolver().update(
+                uri,
+                done,
+                null,
+                null
+            );
+
+        } catch (Exception e) {
+
+            getContentResolver().delete(
+                uri,
+                null,
+                null
+            );
+
+            throw e;
+        }
+    }
+
+    private void saveUsingAppFolder(
+        byte[] data,
+        String fileName
+    ) throws Exception {
+
+        File folder = getExternalFilesDir(
+            Environment.DIRECTORY_DOWNLOADS
+        );
+
+        if (folder == null) {
+            throw new Exception("Downloads folder unavailable");
+        }
+
+        if (!folder.exists() && !folder.mkdirs()) {
+            throw new Exception("Cannot create download folder");
+        }
+
+        File file = new File(folder, fileName);
+
+        try (FileOutputStream out =
+            new FileOutputStream(file)) {
+
+            out.write(data);
+            out.flush();
+        }
+    }
+
     private void showToast(String message) {
+
         runOnUiThread(() ->
             Toast.makeText(
                 MainActivity.this,
@@ -224,21 +416,37 @@ public class MainActivity extends Activity {
         int resultCode,
         Intent data) {
 
-        super.onActivityResult(requestCode, resultCode, data);
+        super.onActivityResult(
+            requestCode,
+            resultCode,
+            data
+        );
 
-        if (requestCode == FILE_REQUEST && uploadCallback != null) {
+        if (requestCode == FILE_REQUEST &&
+            uploadCallback != null) {
+
             Uri[] results = null;
 
             if (resultCode == RESULT_OK && data != null) {
+
                 if (data.getData() != null) {
-                    results = new Uri[]{data.getData()};
+
+                    results = new Uri[]{
+                        data.getData()
+                    };
+
                 } else if (data.getClipData() != null) {
-                    int count = data.getClipData().getItemCount();
+
+                    int count =
+                        data.getClipData().getItemCount();
+
                     results = new Uri[count];
 
                     for (int i = 0; i < count; i++) {
+
                         results[i] = data.getClipData()
-                            .getItemAt(i).getUri();
+                            .getItemAt(i)
+                            .getUri();
                     }
                 }
             }
@@ -250,6 +458,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -259,13 +468,17 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+
         if (uploadCallback != null) {
             uploadCallback.onReceiveValue(null);
             uploadCallback = null;
         }
 
         if (webView != null) {
-            webView.removeJavascriptInterface("AndroidDownloader");
+            webView.removeJavascriptInterface(
+                "AndroidDownloader"
+            );
+
             webView.destroy();
             webView = null;
         }
