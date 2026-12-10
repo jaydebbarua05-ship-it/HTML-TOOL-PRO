@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1020">
+<title>LT Media Player Pro</title>
+<style>
+:root{--bg:#0b1020;--panel:#151e33;--panel2:#1c2943;--text:#f4f7ff;--muted:#9eabc4;--accent:#19d3e6;--accent2:#7c5cff;--border:rgba(255,255,255,.09)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top,#182747 0,#0b1020 48%,#080c18 100%);color:var(--text);font-family:Arial,Helvetica,sans-serif;min-height:100vh;padding:22px}
+.app{max-width:980px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:48px;height:48px;border-radius:15px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:24px;box-shadow:0 8px 28px #19d3e633}
+h1{font-size:clamp(20px,4vw,28px);margin:0}
+.sub{color:var(--muted);font-size:12px;margin-top:4px}
+.badge{font-size:11px;color:#a8f6ff;border:1px solid #19d3e655;padding:7px 10px;border-radius:20px}
+.layout{display:grid;grid-template-columns:1.15fr .85fr;gap:18px}
+.card{background:linear-gradient(160deg,rgba(28,41,67,.96),rgba(17,25,43,.98));border:1px solid var(--border);border-radius:22px;padding:20px;box-shadow:0 18px 45px #0003}
+.section-title{font-size:15px;margin:0 0 15px}
+.screen{background:#080d19;border:1px solid var(--border);border-radius:17px;overflow:hidden;min-height:220px;display:grid;place-items:center;position:relative}
+video{width:100%;max-height:390px;background:#000;display:none}
+.empty{padding:35px 15px;text-align:center;color:var(--muted)}
+.empty .big{font-size:44px;margin-bottom:10px}
+.now{display:flex;align-items:center;gap:13px;margin:18px 0}
+.art{width:58px;height:58px;border-radius:15px;background:linear-gradient(135deg,#203d62,#31265e);display:grid;place-items:center;font-size:25px;flex:none}
+.track{min-width:0;flex:1}
+.track strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.track span{display:block;color:var(--muted);font-size:12px;margin-top:5px}
+audio{display:none}
+.progress-wrap{margin:15px 0 8px}
+input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
+.times{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
+.controls{display:flex;align-items:center;justify-content:center;gap:12px;margin:15px 0}
+button{border:0;cursor:pointer;color:var(--text);font-weight:700}
+.control{background:#263653;width:42px;height:42px;border-radius:50%;font-size:16px}
+.control.primary{width:56px;height:56px;background:linear-gradient(135deg,var(--accent),#6384ff);color:#07111d;font-size:21px;box-shadow:0 8px 25px #19d3e633}
+.control.active{outline:2px solid var(--accent);color:var(--accent)}
+.volume{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin-top:10px}
+.volume input{max-width:150px}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
+.action{background:#263653;padding:11px 14px;border-radius:11px;font-size:12px}
+.action.primary{background:linear-gradient(135deg,#12bdd2,#5579f6);color:#06101d}
+.action:active,.control:active{transform:scale(.97)}
+.playlist-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.count{color:var(--muted);font-size:12px}
+.drop{border:1px dashed #526887;border-radius:15px;padding:18px;text-align:center;color:var(--muted);font-size:12px;margin:14px 0;cursor:pointer}
+.drop:hover{border-color:var(--accent);color:var(--text)}
+.list{max-height:410px;overflow:auto}
+.item{display:flex;align-items:center;gap:11px;padding:12px;border-radius:12px;border:1px solid transparent;cursor:pointer}
+.item:hover{background:#ffffff09}
+.item.current{background:#19d3e614;border-color:#19d3e644}
+.num{width:27px;height:27px;border-radius:9px;background:#263653;display:grid;place-items:center;color:#b9c8e1;font-size:11px;flex:none}
+.item-info{min-width:0;flex:1}
+.item-info strong{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-info small{color:var(--muted);font-size:10px}
+.remove{background:transparent;color:#9eabc4;font-size:17px;padding:5px}
+.note{color:var(--muted);font-size:11px;line-height:1.5;margin-top:16px}
+footer{text-align:center;color:#71809c;font-size:11px;padding:20px 0 5px}
+@media(max-width:760px){body{padding:14px}.layout{grid-template-columns:1fr}.card{padding:16px}.screen{min-height:190px}header{align-items:flex-start}.badge{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><div class="logo">♫</div><div><h1>LT MEDIA PLAYER PRO</h1><div class="sub">Your music & video player</div></div></div>
+  <div class="badge">● LOCAL PLAYBACK</div>
+</header>
+
+<div class="layout">
+<section class="card">
+  <h2 class="section-title">Now Playing</h2>
+  <div class="screen" id="screen">
+    <div class="empty" id="empty"><div class="big">🎬</div><strong>Select music or video</strong><div style="margin-top:7px">Your selected files play on this device.</div></div>
+    <video id="video" controls playsinline></video>
+  </div>
+  <audio id="audio"></audio>
+  <div class="now">
+    <div class="art" id="art">🎵</div>
+    <div class="track"><strong id="trackName">Nothing playing</strong><span id="trackType">Choose files to start</span></div>
+  </div>
+  <div class="progress-wrap">
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <div class="times"><span id="currentTime">0:00</span><span id="duration">0:00</span></div>
+  </div>
+  <div class="controls">
+    <button class="control" id="shuffle" title="Shuffle">🔀</button>
+    <button class="control" id="prev" title="Previous">⏮</button>
+    <button class="control primary" id="play" title="Play/Pause">▶</button>
+    <button class="control" id="next" title="Next">⏭</button>
+    <button class="control" id="repeat" title="Repeat">🔁</button>
+  </div>
+  <div class="volume"><span>🔉 Volume</span><input type="range" id="volume" min="0" max="1" step="0.01" value="1"><span id="volText">100%</span></div>
+  <div class="actions">
+    <button class="action primary" id="addBtn">＋ Add Media</button>
+    <button class="action" id="clearBtn">Clear Playlist</button>
+    <input type="file" id="fileInput" accept="audio/*,video/*" multiple hidden>
+  </div>
+  <div class="note">Tip: Add multiple files to create a playlist. Playback uses files you select; this page does not upload them anywhere.</div>
+</section>
+
+<section class="card">
+  <div class="playlist-head"><h2 class="section-title" style="margin:0">My Playlist</h2><span class="count" id="count">0 files</span></div>
+  <label class="drop" for="fileInput">＋ Tap here to select audio or video files</label>
+  <div class="list" id="list"><div class="empty" style="padding:28px 10px"><div class="big">📂</div>Your playlist is empty</div></div>
+</section>
+</div>
+<footer>LT MEDIA PLAYER PRO · Runs locally in your browser</footer>
+</div>
+
+<script>
+const audio=document.getElementById('audio');
+const video=document.getElementById('video');
+const fileInput=document.getElementById('fileInput');
+const listEl=document.getElementById('list');
+const seek=document.getElementById('seek');
+let tracks=[], current=-1, objectUrls=[], isSeeking=false, shuffled=false, repeat=false;
+
+function activeMedia(){return video.style.display==='block'?video:audio}
+function formatTime(s){if(!Number.isFinite(s))return '0:00';const m=Math.floor(s/60),sec=Math.floor(s%60);return m+':'+String(sec).padStart(2,'0')}
+function cleanName(name){return name.replace(/\.[^/.]+$/,'')}
+function addFiles(files){
+  [...files].forEach(file=>{
+    if(!file.type.startsWith('audio/')&&!file.type.startsWith('video/'))return;
+    const url=URL.createObjectURL(file);objectUrls.push(url);
+    tracks.push({file,url,name:file.name,type:file.type.startsWith('video/')?'Video':'Audio'});
+  });
+  render(); if(current===-1&&tracks.length)loadTrack(0,false);
+  fileInput.value='';
+}
+function render(){
+  document.getElementById('count').textContent=tracks.length+' file'+(tracks.length===1?'':'s');
+  if(!tracks.length){listEl.innerHTML='<div class="empty" style="padding:28px 10px"><div class="big">📂</div>Your playlist is empty</div>';return}
+  listEl.innerHTML='';
+  tracks.forEach((t,i)=>{
+    const row=document.createElement('div');row.className='item'+(i===current?' current':'');
+    const num=document.createElement('div');num.className='num';num.textContent=i===current?'▶':String(i+1);
+    const info=document.createElement('div');info.className='item-info';
+    const title=document.createElement('strong');title.textContent=cleanName(t.name);
+    const sub=document.createElement('small');sub.textContent=t.type+' · '+(t.file.size/1024/1024).toFixed(1)+' MB';
+    info.append(title,sub);
+    const remove=document.createElement('button');remove.className='remove';remove.textContent='×';remove.title='Remove';
+    remove.onclick=e=>{e.stopPropagation();removeTrack(i)};
+    row.append(num,info,remove);row.onclick=()=>loadTrack(i,true);listEl.append(row);
+  });
+}
+function loadTrack(index,autoplay=true){
+  if(index<0||index>=tracks.length)return;
+  audio.pause();video.pause();
+  audio.removeAttribute('src');video.removeAttribute('src');
+  current=index;const t=tracks[index];
+  document.getElementById('empty').style.display='none';
+  if(t.type==='Video'){
+    audio.style.display='none';video.style.display='block';video.src=t.url;video.load();
+  }else{
+    video.style.display='none';audio.style.display='block';audio.src=t.url;audio.load();
+  }
+  document.getElementById('trackName').textContent=cleanName(t.name);
+  document.getElementById('trackType').textContent=t.type+' · LT Media Player Pro';
+  document.getElementById('art').textContent=t.type==='Video'?'🎬':'🎵';
+  seek.value=0;document.getElementById('currentTime').textContent='0:00';document.getElementById('duration').textContent='0:00';
+  document.getElementById('play').textContent='▶';render();
+  if(autoplay){activeMedia().play().then(()=>document.getElementById('play').textContent='Ⅱ').catch(()=>{});}
+}
+function togglePlay(){
+  if(current===-1){if(tracks.length)loadTrack(0,true);return}
+  const m=activeMedia();if(m.paused){m.play().then(()=>document.getElementById('play').textContent='Ⅱ').catch(()=>{});}else{m.pause();document.getElementById('play').textContent='▶'}
+}
+function nextTrack(){
+  if(!tracks.length)return;
+  let n;
+  if(shuffled&&tracks.length>1){do{n=Math.floor(Math.random()*tracks.length)}while(n===current)}
+  else n=(current+1)%tracks.length;
+  loadTrack(n,true);
+}
+function prevTrack(){if(!tracks.length)return;const m=activeMedia();if(m.currentTime>3){m.currentTime=0;return}loadTrack((current-1+tracks.length)%tracks.length,true)}
+function removeTrack(i){
+  const wasCurrent=i===current;const old=current;
+  tracks.splice(i,1);
+  if(!tracks.length){audio.pause();video.pause();audio.removeAttribute('src');video.removeAttribute('src');current=-1;document.getElementById('empty').style.display='grid';document.getElementById('trackName').textContent='Nothing playing';document.getElementById('trackType').textContent='Choose files to start';document.getElementById('play').textContent='▶'}
+  else if(wasCurrent)loadTrack(Math.min(i,tracks.length-1),false);
+  else if(i<old)current--;
+  render();
+}
+function clearPlaylist(){
+  audio.pause();video.pause();audio.removeAttribute('src');video.removeAttribute('src');
+  tracks=[];current=-1;render();document.getElementById('empty').style.display='grid';
+  document.getElementById('trackName').textContent='Nothing playing';document.getElementById('trackType').textContent='Choose files to start';
+  document.getElementById('play').textContent='▶';seek.value=0;
+}
+document.getElementById('addBtn').onclick=()=>fileInput.click();
+fileInput.onchange=()=>addFiles(fileInput.files);
+document.getElementById('play').onclick=togglePlay;
+document.getElementById('next').onclick=nextTrack;
+document.getElementById('prev').onclick=prevTrack;
+document.getElementById('clearBtn').onclick=clearPlaylist;
+document.getElementById('shuffle').onclick=()=>{shuffled=!shuffled;document.getElementById('shuffle').classList.toggle('active',shuffled)};
+document.getElementById('repeat').onclick=()=>{repeat=!repeat;document.getElementById('repeat').classList.toggle('active',repeat)};
+document.getElementById('volume').oninput=e=>{audio.volume=video.volume=Number(e.target.value);document.getElementById('volText').textContent=Math.round(e.target.value*100)+'%'};
+seek.oninput=()=>{isSeeking=true};
+seek.onchange=()=>{const m=activeMedia();if(Number.isFinite(m.duration))m.currentTime=(seek.value/1000)*m.duration;isSeeking=false};
+[audio,video].forEach(m=>{
+  m.addEventListener('timeupdate',()=>{if(m!==activeMedia())return;if(!isSeeking&&Number.isFinite(m.duration)&&m.duration>0)seek.value=Math.round(m.currentTime/m.duration*1000);document.getElementById('currentTime').textContent=formatTime(m.currentTime);document.getElementById('duration').textContent=formatTime(m.duration)});
+  m.addEventListener('play',()=>{if(m===activeMedia())document.getElementById('play').textContent='Ⅱ'});
+  m.addEventListener('pause',()=>{if(m===activeMedia())document.getElementById('play').textContent='▶'});
+  m.addEventListener('ended',()=>{if(m!==activeMedia())return;if(repeat){m.currentTime=0;m.play().catch(()=>{})}else if(current<tracks.length-1||shuffled)nextTrack();else document.getElementById('play').textContent='▶'});
+});
+window.addEventListener('keydown',e=>{
+  if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;
+  if(e.code==='Space'){e.preventDefault();togglePlay()}
+  if(e.code==='ArrowRight'){const m=activeMedia();m.currentTime=Math.min((m.duration||0),m.currentTime+10)}
+  if(e.code==='ArrowLeft'){const m=activeMedia();m.currentTime=Math.max(0,m.currentTime-10)}
+});
+window.addEventListener('beforeunload',()=>objectUrls.forEach(URL.revokeObjectURL));
+</script>
+</body>
+</html>
