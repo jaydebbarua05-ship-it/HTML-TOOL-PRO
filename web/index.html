@@ -16,7 +16,8 @@ main{max-width:1200px;margin:auto;padding:22px clamp(12px,3vw,28px) 50px}
 .tabs{display:flex;gap:8px;overflow:auto;padding-bottom:14px}.tab{border:1px solid var(--line);background:var(--panel);color:var(--muted);padding:10px 15px;border-radius:12px;white-space:nowrap;font-weight:650}.tab.active{background:#16334a;color:#e9fcff;border-color:#2a9daf}
 .layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:16px}.panel{background:linear-gradient(180deg,#142239,#101a2b);border:1px solid var(--line);border-radius:18px;padding:17px;min-width:0}.panel h2{font-size:17px;margin:0 0 5px}.sub{color:var(--muted);font-size:13px;margin:0 0 15px}
 label{display:block;color:#c7d6e9;font-size:13px;font-weight:650;margin:12px 0 7px}input,textarea,select{width:100%;background:#091322;border:1px solid #30445f;color:var(--text);border-radius:11px;padding:11px 12px;font:inherit;outline:none}input:focus,textarea:focus{border-color:var(--cyan)}textarea{min-height:300px;resize:vertical;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.btn{border:1px solid #34516d;background:#1a2d45;color:var(--text);padding:10px 13px;border-radius:11px;font-weight:700;cursor:pointer}.btn.primary{background:linear-gradient(135deg,#26c5d8,#4d8bff);border:0;color:#061322}.btn.green{background:#164c3c;border-color:#2b8c6c}.btn.danger{background:#492532;border-color:#774052}.btn:disabled{opacity:.45;cursor:not-allowed}.small{font-size:12px;color:var(--muted)}.preview{width:100%;height:390px;border:1px solid var(--line);border-radius:12px;background:white}.hide{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.btn{border:1px solid #34516d;background:#1a2d45;color:var(--text);padding:10px 13px;border-radius:11px;font-weight:700;cursor:pointer}.btn.primary{background:linear-gradient(135deg,#26c5d8,#4d8bff);border:0;color:#061322}.btn.green{background:#164c3c;border-color:#2b8c6c}.btn.danger{background:#492532;border-color:#774052}.btn:disabled{opacity:.45;cursor:not-allowed}.small{font-size:12px;color:var(--muted)}.preview{width:100%;height:390px;border:1px solid var(--line);border-radius:12px;background:white}
+.hide{display:none!important}
 .filebox{border:1px dashed #45617f;background:#0d1929;padding:13px;border-radius:12px}.filebox input{padding:7px;border:0;background:transparent}.thumbs{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}.thumb{width:76px;position:relative}.thumb img{width:76px;height:68px;object-fit:cover;border-radius:9px;border:1px solid var(--line)}.thumb button{position:absolute;right:-6px;top:-7px;border:0;border-radius:50%;background:#a92e49;color:white;width:23px;height:23px}.thumb span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:var(--muted)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.notice{background:#0d1c2c;border:1px solid #29425d;padding:12px;border-radius:12px;color:#b9cce3;font-size:12px;line-height:1.5}.progress{height:8px;background:#26374e;border-radius:99px;overflow:hidden;margin:12px 0}.progress>i{display:block;width:0;height:100%;background:linear-gradient(90deg,var(--cyan),var(--blue));transition:width .3s}.log{font-size:13px;line-height:1.5;color:#bfd1e6;white-space:pre-wrap;overflow-wrap:anywhere}.fieldhint{font-size:11px;color:var(--muted);margin-top:5px}
 @media(max-width:800px){.layout{grid-template-columns:1fr}.preview{height:330px}textarea{min-height:260px}}@media(max-width:480px){header{position:static}.grid2{grid-template-columns:1fr}.btn{padding:10px 11px}}
@@ -30,6 +31,7 @@ label{display:block;color:#c7d6e9;font-size:13px;font-weight:650;margin:12px 0 7
 <button class="tab" data-tab="converter">Text to HTML</button>
 <button class="tab" data-tab="builder">APK Builder</button>
 </div>
+
 <section id="viewer" class="tabpage">
 <div class="layout">
 <div class="panel"><h2>HTML Editor</h2><p class="sub">Open an HTML file, edit its source, and preview the result.</p>
@@ -37,13 +39,22 @@ label{display:block;color:#c7d6e9;font-size:13px;font-weight:650;margin:12px 0 7
 <label for="editor">HTML source</label><textarea id="editor" spellcheck="false" autocapitalize="off"></textarea>
 <div class="row" style="margin-top:10px"><button class="btn primary" id="runBtn">Run Preview</button><button class="btn" id="copyBtn">Copy Code</button><button class="btn" id="saveBtn">Download HTML</button></div>
 </div>
-<div class="panel"><h2>Live Preview</h2><p class="sub">Preview runs locally in this browser.</p><iframe id="preview" class="preview" sandbox="allow-scripts"></iframe><p class="small">For safety, preview scripts run inside a sandboxed frame.</p></div>
+<div class="panel"><h2>Live Preview</h2><p class="sub">Preview runs locally in this browser.</p>
+<!-- Fullscreen permission added here -->
+<iframe id="preview" class="preview"
+sandbox="allow-scripts allow-same-origin"
+allow="fullscreen"
+allowfullscreen></iframe>
+<p class="small">Preview runs inside a sandboxed frame. Fullscreen permission is enabled.</p>
+</div>
 </div>
 </section>
+
 <section id="converter" class="tabpage hide">
 <div class="layout"><div class="panel"><h2>Text to HTML Converter</h2><p class="sub">Convert plain text into a simple HTML page.</p><label for="plainText">Enter text</label><textarea id="plainText" placeholder="Type or paste your text here..." style="min-height:240px;font-family:inherit"></textarea><button class="btn primary" id="convertBtn" style="margin-top:10px">Convert to HTML</button></div>
 <div class="panel"><h2>Converted HTML</h2><textarea id="converted" spellcheck="false" style="min-height:240px"></textarea><div class="row" style="margin-top:10px"><button class="btn" id="useConverted">Open in Editor</button><button class="btn" id="copyConverted">Copy HTML</button><button class="btn" id="downloadConverted">Download</button></div></div></div>
 </section>
+
 <section id="builder" class="tabpage hide">
 <div class="layout">
 <div class="panel"><h2>Build Android APK</h2><p class="sub">The current editor HTML and selected assets are sent to your private build service.</p>
@@ -59,10 +70,9 @@ label{display:block;color:#c7d6e9;font-size:13px;font-weight:650;margin:12px 0 7
 </div>
 </section>
 </main>
-<script>
-/* Your deployed Cloudflare Worker URL */
-const API_BASE = "https://html-tool-pro-api.jaydebbarua05.workers.dev";
 
+<script>
+const API_BASE = "https://html-tool-pro-api.jaydebbarua05.workers.dev";
 const $ = id => document.getElementById(id);
 
 const sample = `<!doctype html>
