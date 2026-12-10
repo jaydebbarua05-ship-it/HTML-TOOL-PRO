@@ -14,6 +14,10 @@ import android.provider.MediaStore;
 import android.webkit.*;
 import android.widget.Toast;
 import android.util.Base64;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -23,6 +27,12 @@ import java.net.URL;
 public class MainActivity extends Activity {
 
     private WebView webView;
+    private FrameLayout rootLayout;
+    private FrameLayout fullscreenContainer;
+
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+
     private ValueCallback<Uri[]> uploadCallback;
 
     private static final int FILE_REQUEST = 1001;
@@ -37,8 +47,29 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        rootLayout = new FrameLayout(this);
+
         webView = new WebView(this);
-        setContentView(webView);
+        fullscreenContainer = new FrameLayout(this);
+
+        rootLayout.addView(
+            webView,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        );
+
+        rootLayout.addView(
+            fullscreenContainer,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        );
+
+        fullscreenContainer.setVisibility(View.GONE);
+        setContentView(rootLayout);
 
         WebSettings settings = webView.getSettings();
 
@@ -103,6 +134,42 @@ public class MainActivity extends Activity {
                     showToast("File selection failed");
                     return true;
                 }
+            }
+
+            // Video Full Screen support
+            @Override
+            public void onShowCustomView(
+                View view,
+                CustomViewCallback callback) {
+
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+
+                customView = view;
+                customViewCallback = callback;
+
+                webView.setVisibility(View.GONE);
+                fullscreenContainer.setVisibility(View.VISIBLE);
+
+                fullscreenContainer.addView(
+                    customView,
+                    new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                );
+
+                getWindow().setFlags(
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN
+                );
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideCustomView();
             }
         });
 
@@ -180,6 +247,29 @@ public class MainActivity extends Activity {
         webView.loadUrl(WEBSITE_URL);
     }
 
+    private void hideCustomView() {
+
+        if (customView == null) {
+            return;
+        }
+
+        fullscreenContainer.removeView(customView);
+        fullscreenContainer.setVisibility(View.GONE);
+
+        customView = null;
+
+        webView.setVisibility(View.VISIBLE);
+
+        getWindow().clearFlags(
+            WindowManager.LayoutParams.FLAG_FULLSCREEN
+        );
+
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+    }
+
     private boolean handleNavigation(String url) {
 
         try {
@@ -214,10 +304,6 @@ public class MainActivity extends Activity {
             return true;
         }
     }
-
-    /*
-     * Android JavaScript Download Bridge
-     */
 
     private class AndroidDownloader {
 
@@ -459,6 +545,11 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
 
+        if (customView != null) {
+            hideCustomView();
+            return;
+        }
+
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -472,6 +563,11 @@ public class MainActivity extends Activity {
         if (uploadCallback != null) {
             uploadCallback.onReceiveValue(null);
             uploadCallback = null;
+        }
+
+        if (customView != null) {
+            fullscreenContainer.removeView(customView);
+            customView = null;
         }
 
         if (webView != null) {
