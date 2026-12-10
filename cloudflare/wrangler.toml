@@ -1,3 +1,4 @@
+
 name = "html-tool-pro-api"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
@@ -9,8 +10,7 @@ run_worker_first = ["/api/*"]
 
 [vars]
 GH_OWNER = "jaydebbarua05-ship-it"
-GH_REPO = "-LT-APK-Builder"
+GH_REPO = "HTML-TOOL-PRO"
 GH_BRANCH = "main"
 GH_WORKFLOW = "build-apk.yml"
-# Change this to the exact public origin where web/index.html is hosted.
-APP_ORIGIN = "https://YOUR-WEBSITE-DOMAIN"
+APP_ORIGIN = "https://jaydebbarua05-ship-it.github.io"
