@@ -42,8 +42,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout latest main branch
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -62,6 +65,9 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
+          echo "Checking latest main branch..."
+          git log -1 --oneline
+
           if [[ ! "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]]; then
             echo "Invalid build ID"
             exit 1
@@ -77,10 +83,17 @@ jobs:
             exit 1
           fi
 
-          if [ ! -f "build-input/$BUILD_ID/website.html" ]; then
+          WEBSITE_FILE="build-input/$BUILD_ID/website.html"
+
+          if [ ! -f "$WEBSITE_FILE" ]; then
             echo "Website HTML file not found"
+            echo "Expected: $WEBSITE_FILE"
+            echo "Available build folders:"
+            ls -la build-input/ || true
             exit 1
           fi
+
+          echo "Website HTML found successfully."
 
       - name: Create Android project
         env:
@@ -191,7 +204,6 @@ jobs:
           import android.app.DownloadManager;
           import android.content.ContentValues;
           import android.content.Intent;
-          import android.database.Cursor;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
@@ -210,8 +222,6 @@ jobs:
           import java.io.File;
           import java.io.FileOutputStream;
           import java.io.OutputStream;
-          import java.net.URLConnection;
-          import java.util.Locale;
 
           public class MainActivity extends Activity {
 
