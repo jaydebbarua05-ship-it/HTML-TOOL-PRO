@@ -1,4 +1,8 @@
-const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
+
+const JSON_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8"
+};
+
 const MAX_TOTAL = 25 * 1024 * 1024;
 const MAX_HTML = 2 * 1024 * 1024;
 const MAX_ICON = 5 * 1024 * 1024;
@@ -6,8 +10,12 @@ const MAX_IMAGES = 20 * 1024 * 1024;
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
 
 function json(data, status = 200, headers = {}) {
-  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...headers } });
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...JSON_HEADERS, ...headers }
+  });
 }
+
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
   const allowed = String(env.APP_ORIGIN || "")
@@ -27,139 +35,446 @@ function corsHeaders(request, env) {
     "Vary": "Origin"
   };
 }
+
+function withCors(response, cors) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(cors)) {
+    headers.set(key, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
 function safeName(name) {
-  const base = String(name || "image").split(/[\\/]/).pop().replace(/[^A-Za-z0-9._-]/g, "_");
-  if (!base || base === "." || base === "..") throw new Error("Invalid filename");
+  const base = String(name || "image")
+    .split(/[\\/]/)
+    .pop()
+    .replace(/[^A-Za-z0-9._-]/g, "_");
+
+  if (!base || base === "." || base === "..") {
+    throw new Error("Invalid filename");
+  }
+
   return base.slice(0, 100);
 }
+
 function b64(bytes) {
   let binary = "";
   const chunk = 0x8000;
+
   for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    binary += String.fromCharCode(
+      ...bytes.subarray(i, i + chunk)
+    );
   }
+
   return btoa(binary);
 }
+
 async function gh(env, path, options = {}) {
-  if (!env.GH_TOKEN) throw new Error("Cloudflare secret GH_TOKEN is missing");
-  const response = await fetch("https://api.github.com" + path, {
-    ...options,
-    headers: {
-      "Authorization": "Bearer " + env.GH_TOKEN,
-      "Accept": "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "HTML-TOOL-PRO",
-      ...(options.headers || {})
+  if (!env.GH_TOKEN) {
+    throw new Error("Cloudflare secret GH_TOKEN is missing");
+  }
+
+  if (!env.GH_OWNER || !env.GH_REPO) {
+    throw new Error("GH_OWNER or GH_REPO is missing");
+  }
+
+  const response = await fetch(
+    "https://api.github.com" + path,
+    {
+      ...options,
+      headers: {
+        "Authorization": "Bearer " + env.GH_TOKEN,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "HTML-TOOL-PRO",
+        ...(options.headers || {})
+      }
     }
-  });
+  );
+
   if (!response.ok) {
     const body = await response.text();
-    throw new Error("GitHub API " + response.status + ": " + body.slice(0, 500));
+    throw new Error(
+      "GitHub API " + response.status + ": " + body.slice(0, 500)
+    );
   }
+
   if (response.status === 204) return null;
+
   return response.json();
 }
+
 async function uploadFile(env, path, bytes, message) {
-  const owner = env.GH_OWNER, repo = env.GH_REPO, branch = env.GH_BRANCH || "main";
-  await gh(env, `/repos/${owner}/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, content: b64(bytes), branch })
-  });
+  const owner = env.GH_OWNER;
+  const repo = env.GH_REPO;
+  const branch = env.GH_BRANCH || "main";
+
+  const encodedPath = path
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+
+  await gh(
+    env,
+    `/repos/${owner}/${repo}/contents/${encodedPath}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message,
+        content: b64(bytes),
+        branch
+      })
+    }
+  );
 }
+
 async function build(request, env) {
   const form = await request.formData();
+
   const appName = String(form.get("app_name") || "").trim();
   const packageName = String(form.get("package_name") || "").trim();
   const versionName = String(form.get("version_name") || "").trim();
   const html = String(form.get("html") || "");
-  if (!appName || appName.length > 40) return json({ error: "App Name is required and must be 40 characters or fewer." }, 400);
-  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) return json({ error: "Invalid Android package name." }, 400);
-  if (!/^\d+(\.\d+){0,2}$/.test(versionName)) return json({ error: "Invalid version name." }, 400);
-  if (!html.trim()) return json({ error: "HTML content is empty." }, 400);
+
+  if (!appName || appName.length > 40) {
+    return json({
+      error: "App Name is required and must be 40 characters or fewer."
+    }, 400);
+  }
+
+  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
+    return json({
+      error: "Invalid Android package name."
+    }, 400);
+  }
+
+  if (!/^\d+(\.\d+){0,2}$/.test(versionName)) {
+    return json({
+      error: "Invalid version name."
+    }, 400);
+  }
+
+  if (!html.trim()) {
+    return json({ error: "HTML content is empty." }, 400);
+  }
+
   const htmlBytes = new TextEncoder().encode(html);
-  if (htmlBytes.length > MAX_HTML) return json({ error: "HTML file exceeds 2 MB." }, 413);
-  const images = form.getAll("images").filter(x => x && typeof x.arrayBuffer === "function" && x.size > 0);
+
+  if (htmlBytes.length > MAX_HTML) {
+    return json({ error: "HTML file exceeds 2 MB." }, 413);
+  }
+
+  const images = form.getAll("images").filter(
+    file => file &&
+      typeof file.arrayBuffer === "function" &&
+      file.size > 0
+  );
+
   const icon = form.get("icon");
-  let total = htmlBytes.length + (icon && typeof icon.arrayBuffer === "function" ? icon.size : 0);
-  for (const file of images) total += file.size;
-  if (total > MAX_TOTAL || images.reduce((n, f) => n + f.size, 0) > MAX_IMAGES) return json({ error: "Uploaded files exceed the allowed size." }, 413);
-  if (icon && typeof icon.arrayBuffer === "function" && icon.size > MAX_ICON) return json({ error: "App icon exceeds 5 MB." }, 413);
-  if (images.length > 30) return json({ error: "Maximum 30 images per build." }, 400);
+
+  let total =
+    htmlBytes.length +
+    (icon && typeof icon.arrayBuffer === "function" ? icon.size : 0);
+
+  for (const file of images) {
+    total += file.size;
+  }
+
+  if (
+    total > MAX_TOTAL ||
+    images.reduce((n, file) => n + file.size, 0) > MAX_IMAGES
+  ) {
+    return json({
+      error: "Uploaded files exceed the allowed size."
+    }, 413);
+  }
+
+  if (
+    icon &&
+    typeof icon.arrayBuffer === "function" &&
+    icon.size > MAX_ICON
+  ) {
+    return json({ error: "App icon exceeds 5 MB." }, 413);
+  }
+
+  if (images.length > 30) {
+    return json({
+      error: "Maximum 30 images per build."
+    }, 400);
+  }
 
   const buildId = crypto.randomUUID().replace(/-/g, "");
   const base = `build-input/${buildId}`;
-  await uploadFile(env, `${base}/website.html`, htmlBytes, `Upload HTML TOOL PRO website ${buildId}`);
+
+  await uploadFile(
+    env,
+    `${base}/website.html`,
+    htmlBytes,
+    `Upload HTML TOOL PRO website ${buildId}`
+  );
+
   for (const file of images) {
     const name = safeName(file.name);
-    if (!IMAGE_EXT.test(name)) throw new Error("Unsupported image type: " + name);
-    await uploadFile(env, `${base}/images/${name}`, new Uint8Array(await file.arrayBuffer()), `Upload website image ${name} for ${buildId}`);
-  }
-  if (icon && typeof icon.arrayBuffer === "function" && icon.size > 0) {
-    const type = icon.type || "";
-    if (!["image/png", "image/jpeg", "image/webp"].includes(type)) throw new Error("App icon must be PNG, JPG, or WebP.");
-    // Store a predictable filename so the workflow can identify the image format.
-    const ext = type === "image/png" ? "png" : type === "image/jpeg" ? "jpg" : "webp";
-    await uploadFile(env, `${base}/icon/icon.${ext}`, new Uint8Array(await icon.arrayBuffer()), `Store app icon ${buildId}`);
+
+    if (!IMAGE_EXT.test(name)) {
+      throw new Error("Unsupported image type: " + name);
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+
+    await uploadFile(
+      env,
+      `${base}/images/${name}`,
+      bytes,
+      `Upload website image ${name} for ${buildId}`
+    );
   }
 
-  await gh(env, `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/workflows/${env.GH_WORKFLOW || "build-apk.yml"}/dispatches`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ref: env.GH_BRANCH || "main",
-      inputs: { content_type: "html", app_name: appName, package_name: packageName, version_name: versionName, build_id: buildId, website_url: "" }
-    })
+  if (
+    icon &&
+    typeof icon.arrayBuffer === "function" &&
+    icon.size > 0
+  ) {
+    const type = icon.type || "";
+
+    if (!["image/png", "image/jpeg", "image/webp"].includes(type)) {
+      throw new Error("App icon must be PNG, JPG, or WebP.");
+    }
+
+    const ext =
+      type === "image/png" ? "png" :
+      type === "image/jpeg" ? "jpg" : "webp";
+
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+
+    await uploadFile(
+      env,
+      `${base}/icon/icon.${ext}`,
+      bytes,
+      `Store app icon ${buildId}`
+    );
+  }
+
+  await gh(
+    env,
+    `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/workflows/${encodeURIComponent(env.GH_WORKFLOW || "build-apk.yml")}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        ref: env.GH_BRANCH || "main",
+        inputs: {
+          content_type: "html",
+          app_name: appName,
+          package_name: packageName,
+          version_name: versionName,
+          build_id: buildId,
+          website_url: ""
+        }
+      })
+    }
+  );
+
+  return json({
+    ok: true,
+    build_id: buildId,
+    message: "Files uploaded and GitHub Actions dispatched."
   });
-  return json({ ok: true, build_id: buildId, message: "Files uploaded and GitHub Actions dispatched." });
 }
+
 async function findRun(env, buildId) {
-  if (!/^[a-f0-9]{32}$/.test(buildId)) throw new Error("Invalid build ID.");
-  const data = await gh(env, `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/workflows/${env.GH_WORKFLOW || "build-apk.yml"}/runs?event=workflow_dispatch&per_page=100`);
-  return (data.workflow_runs || []).find(r => String(r.display_title || r.name || "").includes(buildId)) || null;
+  if (!/^[a-f0-9]{32}$/.test(buildId)) {
+    throw new Error("Invalid build ID.");
+  }
+
+  const workflow = encodeURIComponent(
+    env.GH_WORKFLOW || "build-apk.yml"
+  );
+
+  const data = await gh(
+    env,
+    `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=100`
+  );
+
+  const runs = data.workflow_runs || [];
+
+  return runs.find(run => {
+    const title = String(run.display_title || "");
+    const name = String(run.name || "");
+
+    return (
+      title.includes(buildId) ||
+      name.includes(buildId)
+    );
+  }) || null;
 }
+
 async function status(env, buildId) {
   const run = await findRun(env, buildId);
-  if (!run) return json({ status: "queued", message: "Waiting for GitHub Actions to register the run." });
-  let result = { status: run.status, conclusion: run.conclusion, run_number: run.run_number };
-  if (run.status === "completed" && run.conclusion === "success") {
-    const artifacts = await gh(env, `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/runs/${run.id}/artifacts`);
-    const artifact = (artifacts.artifacts || []).find(a => !a.expired && a.name.startsWith("LT-APK-"));
-    if (artifact) result.artifact_id = artifact.id;
+
+  if (!run) {
+    return json({
+      status: "queued",
+      message: "Waiting for GitHub Actions to register the run."
+    });
   }
+
+  const result = {
+    status: run.status,
+    conclusion: run.conclusion,
+    run_number: run.run_number
+  };
+
+  if (run.status === "completed" && run.conclusion === "success") {
+    const artifacts = await gh(
+      env,
+      `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/runs/${run.id}/artifacts`
+    );
+
+    const artifact = (artifacts.artifacts || []).find(
+      item => !item.expired && item.name.startsWith("LT-APK-")
+    );
+
+    if (artifact) {
+      result.artifact_id = artifact.id;
+    }
+  }
+
+  if (run.status === "completed" && run.conclusion !== "success") {
+    result.message = "GitHub Actions build failed.";
+  }
+
   return json(result);
 }
+
 async function download(env, buildId) {
   const run = await findRun(env, buildId);
-  if (!run || run.status !== "completed" || run.conclusion !== "success") return json({ error: "APK build is not complete or did not succeed." }, 409);
-  const data = await gh(env, `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/runs/${run.id}/artifacts`);
-  const artifact = (data.artifacts || []).find(a => !a.expired && a.name.startsWith("LT-APK-"));
-  if (!artifact) return json({ error: "Build artifact was not found. Check GitHub Actions." }, 404);
-  const response = await fetch(`https://api.github.com/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/artifacts/${artifact.id}/zip`, {
-    headers: { "Authorization": "Bearer " + env.GH_TOKEN, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "HTML-TOOL-PRO" },
-    redirect: "follow"
+
+  if (
+    !run ||
+    run.status !== "completed" ||
+    run.conclusion !== "success"
+  ) {
+    return json({
+      error: "APK build is not complete or did not succeed."
+    }, 409);
+  }
+
+  const data = await gh(
+    env,
+    `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/runs/${run.id}/artifacts`
+  );
+
+  const artifact = (data.artifacts || []).find(
+    item => !item.expired && item.name.startsWith("LT-APK-")
+  );
+
+  if (!artifact) {
+    return json({
+      error: "Build artifact was not found. Check GitHub Actions."
+    }, 404);
+  }
+
+  const response = await fetch(
+    `https://api.github.com/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/artifacts/${artifact.id}/zip`,
+    {
+      headers: {
+        "Authorization": "Bearer " + env.GH_TOKEN,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "HTML-TOOL-PRO"
+      },
+      redirect: "follow"
+    }
+  );
+
+  if (!response.ok) {
+    return json({
+      error: "Artifact download failed: HTTP " + response.status
+    }, 502);
+  }
+
+  return new Response(response.body, {
+    headers: {
+      "Content-Type": "application/zip",
+      "Content-Disposition":
+        `attachment; filename="HTML-TOOL-PRO-${buildId}.zip"`,
+      "Cache-Control": "no-store"
+    }
   });
-  if (!response.ok) return json({ error: "Artifact download failed: HTTP " + response.status }, 502);
-  return new Response(response.body, { headers: {
-    "Content-Type": "application/zip",
-    "Content-Disposition": `attachment; filename="HTML-TOOL-PRO-${buildId}.zip"`,
-    "Cache-Control": "no-store"
-  }});
 }
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const cors = corsHeaders(request, env);
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: cors
+      });
+    }
+
     try {
-      if (url.pathname === "/api/health" && request.method === "GET") return json({ ok: true, service: "HTML TOOL PRO API" }, 200, cors);
-      if (url.pathname === "/api/build" && request.method === "POST") return await build(request, env).then(r => { const h = new Headers(r.headers); for (const [k,v] of Object.entries(cors)) h.set(k,v); return new Response(r.body,{status:r.status,headers:h}); });
-      if (url.pathname === "/api/status" && request.method === "GET") return await status(env, url.searchParams.get("build_id") || "").then(r => { const h = new Headers(r.headers); for (const [k,v] of Object.entries(cors)) h.set(k,v); return new Response(r.body,{status:r.status,headers:h}); });
-      if (url.pathname === "/api/download" && request.method === "GET") return await download(env, url.searchParams.get("build_id") || "").then(r => { const h = new Headers(r.headers); for (const [k,v] of Object.entries(cors)) h.set(k,v); return new Response(r.body,{status:r.status,headers:h}); });
-      if (url.pathname.startsWith("/api/")) return json({ error: "API route not found." }, 404, cors);
-      return env.ASSETS.fetch(request);
+      let response;
+
+      if (
+        url.pathname === "/api/health" &&
+        request.method === "GET"
+      ) {
+        response = json({
+          ok: true,
+          service: "HTML TOOL PRO API"
+        });
+      } else if (
+        url.pathname === "/api/build" &&
+        request.method === "POST"
+      ) {
+        response = await build(request, env);
+      } else if (
+        url.pathname === "/api/status" &&
+        request.method === "GET"
+      ) {
+        response = await status(
+          env,
+          url.searchParams.get("build_id") || ""
+        );
+      } else if (
+        url.pathname === "/api/download" &&
+        request.method === "GET"
+      ) {
+        response = await download(
+          env,
+          url.searchParams.get("build_id") || ""
+        );
+      } else if (url.pathname.startsWith("/api/")) {
+        response = json({
+          error: "API route not found."
+        }, 404);
+      } else {
+        return env.ASSETS.fetch(request);
+      }
+
+      return withCors(response, cors);
+
     } catch (error) {
-      return json({ error: error?.message || "Unexpected server error." }, 500, cors);
+      return withCors(
+        json({
+          error: error?.message || "Unexpected server error."
+        }, 500),
+        cors
+      );
     }
   }
 };
