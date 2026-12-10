@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101525">
+
+<title>My Media Player</title>
+
+<link rel="manifest" href="manifest.json">
+
+<style>
+body {
+    background: #101525;
+    color: white;
+    font-family: Arial;
+    text-align: center;
+    padding: 20px;
+}
+
+.player {
+    background: #202b42;
+    padding: 20px;
+    border-radius: 20px;
+    max-width: 400px;
+    margin: auto;
+}
+
+h1 {
+    color: #00e5ff;
+}
+
+video {
+    width: 100%;
+    border-radius: 12px;
+    background: black;
+}
+
+audio {
+    width: 100%;
+    margin-top: 20px;
+}
+
+button {
+    background: #00c8ff;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 10px;
+    margin: 8px;
+}
+
+input {
+    margin: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="player">
+
+<h1>🎵 My Media Player</h1>
+
+<h3>Video Player</h3>
+
+<video controls id="video"></video>
+
+<h3>Music Player</h3>
+
+<audio controls id="audio"></audio>
+
+<h3>Select Your Media</h3>
+
+<input type="file" id="mediaFile" accept="audio/*,video/*">
+
+</div>
+
+<script>
+const fileInput = document.getElementById("mediaFile");
+const video = document.getElementById("video");
+const audio = document.getElementById("audio");
+
+let currentURL = null;
+
+fileInput.addEventListener("change", function() {
+
+    const file = this.files[0];
+
+    if (!file) return;
+
+    if (currentURL) {
+        URL.revokeObjectURL(currentURL);
+    }
+
+    currentURL = URL.createObjectURL(file);
+
+    if (file.type.startsWith("video/")) {
+        audio.pause();
+        audio.src = "";
+        audio.style.display = "none";
+
+        video.src = currentURL;
+        video.style.display = "block";
+        video.load();
+    }
+
+    else if (file.type.startsWith("audio/")) {
+        video.pause();
+        video.src = "";
+        video.style.display = "none";
+
+        audio.src = currentURL;
+        audio.style.display = "block";
+        audio.load();
+    }
+
+});
+
+// Offline Service Worker
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function() {
+        navigator.serviceWorker.register("./sw.js")
+        .then(() => console.log("Offline Mode Ready"))
+        .catch(error => console.log("SW Error:", error));
+    });
+}
+
+window.addEventListener("beforeunload", function() {
+    if (currentURL) {
+        URL.revokeObjectURL(currentURL);
+    }
+});
+</script>
+
+</body>
+</html>
