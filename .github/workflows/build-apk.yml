@@ -14,6 +14,16 @@ on:
           - html
           - url
 
+      app_type:
+        description: Android app type
+        required: false
+        default: normal
+        type: choice
+        options:
+          - normal
+          - html_viewer
+          - media_player
+
       app_name:
         description: Android app name
         required: true
@@ -71,6 +81,7 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
           CONTENT_TYPE: ${{ inputs.content_type }}
+          APP_TYPE: ${{ inputs.app_type }}
           WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           set -e
@@ -89,6 +100,16 @@ jobs:
             echo "Invalid version"
             exit 1
           }
+
+          APP_TYPE="${APP_TYPE:-normal}"
+
+          case "$APP_TYPE" in
+            normal|html_viewer|media_player) ;;
+            *)
+              echo "Invalid app type"
+              exit 1
+              ;;
+          esac
 
           if [ "$CONTENT_TYPE" = "html" ]; then
             test -f "build-input/$BUILD_ID/website.html" || {
@@ -123,9 +144,12 @@ jobs:
           VERSION_NAME: ${{ inputs.version_name }}
           BUILD_ID: ${{ inputs.build_id }}
           CONTENT_TYPE: ${{ inputs.content_type }}
+          APP_TYPE: ${{ inputs.app_type }}
           WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           set -e
+
+          APP_TYPE="${APP_TYPE:-normal}"
 
           mkdir -p app/src/main/assets/images
           mkdir -p app/src/main/res/values
@@ -217,6 +241,61 @@ jobs:
           </manifest>
           EOF
 
+          # Add Open with filters only for the selected app type.
+          APP_TYPE="$APP_TYPE" python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          path = Path("app/src/main/AndroidManifest.xml")
+          xml = path.read_text(encoding="utf-8")
+          app_type = os.environ.get("APP_TYPE", "normal")
+
+          filters = ""
+
+          if app_type == "html_viewer":
+              filters = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:mimeType="text/html" />
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:mimeType="application/xhtml+xml" />
+                      </intent-filter>
+              """
+
+          elif app_type == "media_player":
+              filters = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:mimeType="video/*" />
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:mimeType="audio/*" />
+                      </intent-filter>
+              """
+
+          if filters:
+              marker = "                  </activity>"
+              if marker not in xml:
+                  raise SystemExit("Manifest activity closing tag not found")
+              xml = xml.replace(marker, filters + "\n" + marker, 1)
+
+          path.write_text(xml, encoding="utf-8")
+          print("Manifest configured for:", app_type)
+          PY
+
           APP_NAME="$APP_NAME" WEBSITE_URL="$WEBSITE_URL" python3 - <<'PY'
           import os
           import html
@@ -256,17 +335,28 @@ jobs:
           import android.view.WindowManager;
           import android.webkit.*;
           import android.widget.FrameLayout;
+          import android.widget.MediaController;
+          import android.widget.TextView;
+          import android.widget.VideoView;
           import android.widget.Toast;
 
           import java.io.File;
           import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.io.ByteArrayOutputStream;
           import java.io.OutputStream;
+          import java.nio.charset.StandardCharsets;
 
           public class MainActivity extends Activity {
 
               private WebView web;
               private FrameLayout root;
               private FrameLayout fullscreen;
+              private FrameLayout mediaRoot;
+              private VideoView mediaView;
+              private TextView mediaTitle;
+              private MediaController mediaController;
+
               private View customView;
               private WebChromeClient.CustomViewCallback customCallback;
               private ValueCallback<Uri[]> fileCallback;
@@ -278,6 +368,8 @@ jobs:
 
               private boolean orientationChanged = false;
 
+              private static final String APP_TYPE = "APP_TYPE_PLACEHOLDER";
+
               @Override
               protected void onCreate(Bundle state) {
                   super.onCreate(state);
@@ -286,10 +378,35 @@ jobs:
                   web = new WebView(this);
                   fullscreen = new FrameLayout(this);
 
+                  mediaRoot = new FrameLayout(this);
+                  mediaView = new VideoView(this);
+                  mediaTitle = new TextView(this);
+
+                  mediaTitle.setText("Media Player");
+                  mediaTitle.setTextSize(18);
+                  mediaTitle.setPadding(20, 20, 20, 20);
+
+                  mediaRoot.setBackgroundColor(0xFF111111);
+                  mediaTitle.setTextColor(0xFFFFFFFF);
+
+                  FrameLayout.LayoutParams titleParams =
+                      new FrameLayout.LayoutParams(-1, -2);
+
+                  mediaRoot.addView(mediaTitle, titleParams);
+
+                  FrameLayout.LayoutParams videoParams =
+                      new FrameLayout.LayoutParams(-1, -1);
+
+                  videoParams.topMargin = 70;
+                  mediaRoot.addView(mediaView, videoParams);
+
                   root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+                  root.addView(mediaRoot, new FrameLayout.LayoutParams(-1, -1));
                   root.addView(fullscreen, new FrameLayout.LayoutParams(-1, -1));
 
+                  mediaRoot.setVisibility(View.GONE);
                   fullscreen.setVisibility(View.GONE);
+
                   setContentView(root);
 
                   WebSettings s = web.getSettings();
@@ -469,6 +586,10 @@ jobs:
                       download(url, agent, disposition, mime)
                   );
 
+                  mediaController = new MediaController(this);
+                  mediaView.setMediaController(mediaController);
+                  mediaController.setAnchorView(mediaView);
+
                   if (state != null) {
                       web.restoreState(state);
                   } else {
@@ -480,6 +601,116 @@ jobs:
                           web.loadUrl("file:///android_asset/index.html");
                       }
                   }
+
+                  handleIncomingIntent(getIntent());
+              }
+
+              private void handleIncomingIntent(Intent intent) {
+                  if (intent == null ||
+                      !Intent.ACTION_VIEW.equals(intent.getAction())) {
+                      return;
+                  }
+
+                  Uri uri = intent.getData();
+
+                  if (uri == null) return;
+
+                  if ("html_viewer".equals(APP_TYPE)) {
+                      openHtmlFile(uri);
+                  } else if ("media_player".equals(APP_TYPE)) {
+                      openMediaFile(uri);
+                  }
+              }
+
+              private void openHtmlFile(Uri uri) {
+                  try {
+                      InputStream input = getContentResolver().openInputStream(uri);
+
+                      if (input == null) throw new Exception("Cannot open file");
+
+                      ByteArrayOutputStream output = new ByteArrayOutputStream();
+                      byte[] buffer = new byte[8192];
+                      int count;
+                      int total = 0;
+
+                      while ((count = input.read(buffer)) != -1) {
+                          total += count;
+
+                          if (total > 5 * 1024 * 1024) {
+                              input.close();
+                              throw new Exception("HTML file is too large");
+                          }
+
+                          output.write(buffer, 0, count);
+                      }
+
+                      input.close();
+
+                      String html = output.toString("UTF-8");
+
+                      mediaRoot.setVisibility(View.GONE);
+                      web.setVisibility(View.VISIBLE);
+
+                      web.loadDataWithBaseURL(
+                          uri.toString(),
+                          html,
+                          "text/html",
+                          "UTF-8",
+                          null
+                      );
+
+                  } catch (Exception e) {
+                      Toast.makeText(
+                          this,
+                          "HTML file could not be opened",
+                          Toast.LENGTH_LONG
+                      ).show();
+                  }
+              }
+
+              private void openMediaFile(Uri uri) {
+                  try {
+                      web.setVisibility(View.GONE);
+                      mediaRoot.setVisibility(View.VISIBLE);
+
+                      String type = getContentResolver().getType(uri);
+
+                      if (type != null && type.startsWith("audio/")) {
+                          mediaTitle.setText("Now playing audio");
+                      } else {
+                          mediaTitle.setText("Now playing video");
+                      }
+
+                      mediaView.setVideoURI(uri);
+                      mediaView.setOnPreparedListener(player -> {
+                          mediaController.setAnchorView(mediaView);
+                          mediaController.show();
+                          mediaView.start();
+                      });
+
+                      mediaView.setOnErrorListener((player, what, extra) -> {
+                          Toast.makeText(
+                              this,
+                              "This media file could not be played",
+                              Toast.LENGTH_LONG
+                          ).show();
+                          return true;
+                      });
+
+                  } catch (Exception e) {
+                      Toast.makeText(
+                          this,
+                          "Media file could not be opened",
+                          Toast.LENGTH_LONG
+                      ).show();
+                  }
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  handleIncomingIntent(intent);
               }
 
               private void hideFullscreen() {
@@ -687,6 +918,13 @@ jobs:
                   if (customView != null) {
                       hideFullscreen();
 
+                  } else if (mediaRoot != null &&
+                      mediaRoot.getVisibility() == View.VISIBLE) {
+
+                      mediaView.stopPlayback();
+                      mediaRoot.setVisibility(View.GONE);
+                      web.setVisibility(View.VISIBLE);
+
                   } else if (web != null && web.canGoBack()) {
                       web.goBack();
 
@@ -703,6 +941,10 @@ jobs:
                       fileCallback = null;
                   }
 
+                  if (mediaView != null) {
+                      mediaView.stopPlayback();
+                  }
+
                   if (web != null) {
                       web.destroy();
                       web = null;
@@ -714,6 +956,9 @@ jobs:
           EOF
 
           sed -i "s/PLACEHOLDER/$PACKAGE_NAME/" \
+            "app/src/main/java/$PACKAGE_PATH/MainActivity.java"
+
+          sed -i "s/APP_TYPE_PLACEHOLDER/$APP_TYPE/" \
             "app/src/main/java/$PACKAGE_PATH/MainActivity.java"
 
       - name: Generate app icon
