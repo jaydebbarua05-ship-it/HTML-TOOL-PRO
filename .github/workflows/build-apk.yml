@@ -12,24 +12,30 @@ on:
         type: choice
         options:
           - html
+          - url
+
       app_name:
         description: Android app name
         required: true
         type: string
+
       package_name:
         description: Android package name
         required: true
         type: string
+
       version_name:
         description: App version
         required: true
         type: string
+
       build_id:
         description: Unique build ID
         required: true
         type: string
+
       website_url:
-        description: Optional website URL
+        description: Website URL for URL mode
         required: false
         type: string
 
@@ -64,12 +70,51 @@ jobs:
           BUILD_ID: ${{ inputs.build_id }}
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
+          CONTENT_TYPE: ${{ inputs.content_type }}
+          WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           set -e
-          [[ "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]] || exit 1
-          [[ "$PACKAGE_NAME" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]] || exit 1
-          [[ "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+)*$ ]] || exit 1
-          test -f "build-input/$BUILD_ID/website.html"
+
+          [[ "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]] || {
+            echo "Invalid build ID"
+            exit 1
+          }
+
+          [[ "$PACKAGE_NAME" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]] || {
+            echo "Invalid package name"
+            exit 1
+          }
+
+          [[ "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+)*$ ]] || {
+            echo "Invalid version"
+            exit 1
+          }
+
+          if [ "$CONTENT_TYPE" = "html" ]; then
+            test -f "build-input/$BUILD_ID/website.html" || {
+              echo "Website HTML file not found"
+              exit 1
+            }
+
+          elif [ "$CONTENT_TYPE" = "url" ]; then
+            python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+
+          url = os.environ.get("WEBSITE_URL", "").strip()
+          parsed = urlsplit(url)
+
+          if parsed.scheme not in ("http", "https") or not parsed.netloc:
+              raise SystemExit("A valid HTTP or HTTPS website URL is required")
+
+          if parsed.username or parsed.password:
+              raise SystemExit("URLs containing credentials are not allowed")
+          PY
+
+          else
+            echo "Invalid content type"
+            exit 1
+          fi
 
       - name: Create Android project
         env:
@@ -77,6 +122,8 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
           BUILD_ID: ${{ inputs.build_id }}
+          CONTENT_TYPE: ${{ inputs.content_type }}
+          WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           set -e
 
@@ -86,10 +133,14 @@ jobs:
           PACKAGE_PATH=$(echo "$PACKAGE_NAME" | tr '.' '/')
           mkdir -p "app/src/main/java/$PACKAGE_PATH"
 
-          cp "build-input/$BUILD_ID/website.html" app/src/main/assets/index.html
+          if [ "$CONTENT_TYPE" = "html" ]; then
+            cp "build-input/$BUILD_ID/website.html" \
+              app/src/main/assets/index.html
 
-          if [ -d "build-input/$BUILD_ID/images" ]; then
-            cp -a "build-input/$BUILD_ID/images/." app/src/main/assets/images/
+            if [ -d "build-input/$BUILD_ID/images" ]; then
+              cp -a "build-input/$BUILD_ID/images/." \
+                app/src/main/assets/images/
+            fi
           fi
 
           cat > settings.gradle <<'EOF'
@@ -100,6 +151,7 @@ jobs:
                   gradlePluginPortal()
               }
           }
+
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
@@ -107,6 +159,7 @@ jobs:
                   mavenCentral()
               }
           }
+
           rootProject.name = "HTMLToolPro"
           include(":app")
           EOF
@@ -164,13 +217,23 @@ jobs:
           </manifest>
           EOF
 
-          APP_NAME="$APP_NAME" python3 - <<'PY'
-          import os, html
+          APP_NAME="$APP_NAME" WEBSITE_URL="$WEBSITE_URL" python3 - <<'PY'
+          import os
+          import html
           from pathlib import Path
-          name = html.escape(os.environ["APP_NAME"])
+
+          name = html.escape(os.environ["APP_NAME"], quote=False)
+          url = html.escape(os.environ.get("WEBSITE_URL", "").strip(), quote=False)
+
+          xml = f"""<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">{name}</string>
+              <string name="website_url">{url}</string>
+          </resources>
+          """
+
           Path("app/src/main/res/values/strings.xml").write_text(
-              '<resources><string name="app_name">' + name +
-              '</string></resources>'
+              xml, encoding="utf-8"
           )
           PY
 
@@ -183,13 +246,13 @@ jobs:
           import android.content.ContentValues;
           import android.content.Intent;
           import android.content.pm.ActivityInfo;
+          import android.content.res.Configuration;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
           import android.os.Environment;
           import android.provider.MediaStore;
           import android.view.View;
-          import android.view.ViewGroup;
           import android.view.WindowManager;
           import android.webkit.*;
           import android.widget.FrameLayout;
@@ -207,6 +270,7 @@ jobs:
               private View customView;
               private WebChromeClient.CustomViewCallback customCallback;
               private ValueCallback<Uri[]> fileCallback;
+
               private static final int FILE_REQUEST = 1001;
 
               private int previousOrientation =
@@ -222,16 +286,14 @@ jobs:
                   web = new WebView(this);
                   fullscreen = new FrameLayout(this);
 
-                  root.addView(web, new FrameLayout.LayoutParams(
-                      -1, -1));
-
-                  root.addView(fullscreen, new FrameLayout.LayoutParams(
-                      -1, -1));
+                  root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+                  root.addView(fullscreen, new FrameLayout.LayoutParams(-1, -1));
 
                   fullscreen.setVisibility(View.GONE);
                   setContentView(root);
 
                   WebSettings s = web.getSettings();
+
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   s.setDatabaseEnabled(true);
@@ -248,7 +310,8 @@ jobs:
                   s.setDefaultTextEncodingName("UTF-8");
                   s.setMediaPlaybackRequiresUserGesture(false);
                   s.setMixedContentMode(
-                      WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+                      WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                  );
 
                   CookieManager.getInstance().setAcceptCookie(true);
                   CookieManager.getInstance().setAcceptFileSchemeCookies(true);
@@ -256,6 +319,7 @@ jobs:
                   web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
 
                   web.setWebViewClient(new WebViewClient() {
+
                       @Override
                       public boolean shouldOverrideUrlLoading(
                           WebView view, WebResourceRequest request) {
@@ -283,11 +347,20 @@ jobs:
                           customView = view;
                           customCallback = callback;
 
-                          // Remember the orientation before fullscreen.
-                          previousOrientation = getRequestedOrientation();
+                          int currentOrientation =
+                              getResources().getConfiguration().orientation;
+
+                          if (currentOrientation ==
+                              Configuration.ORIENTATION_LANDSCAPE) {
+                              previousOrientation =
+                                  ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+                          } else {
+                              previousOrientation =
+                                  ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                          }
+
                           orientationChanged = true;
 
-                          // Force landscape while video is fullscreen.
                           setRequestedOrientation(
                               ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                           );
@@ -295,12 +368,15 @@ jobs:
                           web.setVisibility(View.GONE);
                           fullscreen.setVisibility(View.VISIBLE);
 
-                          fullscreen.addView(customView,
-                              new FrameLayout.LayoutParams(-1, -1));
+                          fullscreen.addView(
+                              customView,
+                              new FrameLayout.LayoutParams(-1, -1)
+                          );
 
                           getWindow().setFlags(
                               WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                              WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                              WindowManager.LayoutParams.FLAG_FULLSCREEN
+                          );
                       }
 
                       @Override
@@ -327,8 +403,10 @@ jobs:
 
                           WebView.WebViewTransport transport =
                               (WebView.WebViewTransport) resultMsg.obj;
+
                           transport.setWebView(popup);
                           resultMsg.sendToTarget();
+
                           return true;
                       }
 
@@ -337,14 +415,16 @@ jobs:
                           WebView view, ValueCallback<Uri[]> callback,
                           FileChooserParams params) {
 
-                          if (fileCallback != null)
+                          if (fileCallback != null) {
                               fileCallback.onReceiveValue(null);
+                          }
 
                           fileCallback = callback;
 
                           try {
                               startActivityForResult(
-                                  params.createIntent(), FILE_REQUEST);
+                                  params.createIntent(), FILE_REQUEST
+                              );
                               return true;
                           } catch (Exception e) {
                               fileCallback = null;
@@ -357,12 +437,14 @@ jobs:
                       public boolean onJsAlert(
                           WebView view, String url, String message,
                           JsResult result) {
+
                           new AlertDialog.Builder(MainActivity.this)
                               .setMessage(message)
                               .setPositiveButton("OK",
                                   (d, w) -> result.confirm())
                               .setOnCancelListener(d -> result.cancel())
                               .show();
+
                           return true;
                       }
 
@@ -370,6 +452,7 @@ jobs:
                       public boolean onJsConfirm(
                           WebView view, String url, String message,
                           JsResult result) {
+
                           new AlertDialog.Builder(MainActivity.this)
                               .setMessage(message)
                               .setPositiveButton("OK",
@@ -377,17 +460,25 @@ jobs:
                               .setNegativeButton("Cancel",
                                   (d, w) -> result.cancel())
                               .show();
+
                           return true;
                       }
                   });
 
-                  web.setDownloadListener((url, agent, disposition,
-                      mime, length) -> download(url, agent, disposition, mime));
+                  web.setDownloadListener((url, agent, disposition, mime, length) ->
+                      download(url, agent, disposition, mime)
+                  );
 
-                  if (state == null) {
-                      web.loadUrl("file:///android_asset/index.html");
-                  } else {
+                  if (state != null) {
                       web.restoreState(state);
+                  } else {
+                      String websiteUrl = getString(R.string.website_url).trim();
+
+                      if (!websiteUrl.isEmpty()) {
+                          web.loadUrl(websiteUrl);
+                      } else {
+                          web.loadUrl("file:///android_asset/index.html");
+                      }
                   }
               }
 
@@ -396,26 +487,28 @@ jobs:
 
                   fullscreen.removeView(customView);
                   customView = null;
+
                   fullscreen.setVisibility(View.GONE);
                   web.setVisibility(View.VISIBLE);
 
                   getWindow().clearFlags(
-                      WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                      WindowManager.LayoutParams.FLAG_FULLSCREEN
+                  );
 
                   if (customCallback != null) {
                       customCallback.onCustomViewHidden();
                       customCallback = null;
                   }
 
-                  // Restore the orientation from before fullscreen.
                   if (orientationChanged) {
                       setRequestedOrientation(previousOrientation);
                       orientationChanged = false;
                   }
               }
 
-              private void download(String url, String agent,
-                  String disposition, String mime) {
+              private void download(
+                  String url, String agent, String disposition, String mime) {
+
                   try {
                       if (url.startsWith("data:")) {
                           saveDataUrl(url, mime);
@@ -433,24 +526,29 @@ jobs:
                           new DownloadManager.Request(Uri.parse(url));
 
                       request.setNotificationVisibility(
-                          DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                          DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                      );
 
                       request.setTitle("Downloading file");
                       request.setDescription("HTML TOOL PRO");
 
-                      String cookie = CookieManager.getInstance()
-                          .getCookie(url);
-                      if (cookie != null)
-                          request.addRequestHeader("Cookie", cookie);
+                      String cookie = CookieManager.getInstance().getCookie(url);
 
-                      if (agent != null)
+                      if (cookie != null) {
+                          request.addRequestHeader("Cookie", cookie);
+                      }
+
+                      if (agent != null) {
                           request.addRequestHeader("User-Agent", agent);
+                      }
 
                       String name = URLUtil.guessFileName(
-                          url, disposition, mime);
+                          url, disposition, mime
+                      );
 
                       request.setDestinationInExternalPublicDir(
-                          Environment.DIRECTORY_DOWNLOADS, name);
+                          Environment.DIRECTORY_DOWNLOADS, name
+                      );
 
                       DownloadManager manager =
                           (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
@@ -472,20 +570,23 @@ jobs:
                   throws Exception {
 
                   int comma = url.indexOf(',');
+
                   if (comma < 0) throw new Exception();
 
                   String metadata = url.substring(0, comma);
                   String data = url.substring(comma + 1);
 
                   byte[] bytes = metadata.contains(";base64")
-                      ? android.util.Base64.decode(data,
-                          android.util.Base64.DEFAULT)
+                      ? android.util.Base64.decode(
+                          data, android.util.Base64.DEFAULT
+                        )
                       : Uri.decode(data).getBytes("UTF-8");
 
                   String type = mime == null || mime.isEmpty()
                       ? "application/octet-stream" : mime;
 
                   String ext = ".bin";
+
                   if (type.equals("image/jpeg")) ext = ".jpg";
                   else if (type.equals("image/png")) ext = ".png";
                   else if (type.equals("image/webp")) ext = ".webp";
@@ -500,25 +601,40 @@ jobs:
 
                   if (Build.VERSION.SDK_INT >= 29) {
                       ContentValues values = new ContentValues();
-                      values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                      values.put(MediaStore.MediaColumns.MIME_TYPE, type);
-                      values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                          Environment.DIRECTORY_DOWNLOADS);
+
+                      values.put(
+                          MediaStore.MediaColumns.DISPLAY_NAME, name
+                      );
+
+                      values.put(
+                          MediaStore.MediaColumns.MIME_TYPE, type
+                      );
+
+                      values.put(
+                          MediaStore.MediaColumns.RELATIVE_PATH,
+                          Environment.DIRECTORY_DOWNLOADS
+                      );
 
                       Uri uri = getContentResolver().insert(
-                          MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                          MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
+                      );
 
                       if (uri == null) throw new Exception();
+
                       out = getContentResolver().openOutputStream(uri);
 
                   } else {
                       File folder = getExternalFilesDir(
-                          Environment.DIRECTORY_DOWNLOADS);
+                          Environment.DIRECTORY_DOWNLOADS
+                      );
+
                       if (folder == null) throw new Exception();
+
                       out = new FileOutputStream(new File(folder, name));
                   }
 
                   if (out == null) throw new Exception();
+
                   out.write(bytes);
                   out.close();
 
@@ -529,19 +645,22 @@ jobs:
               @Override
               protected void onActivityResult(
                   int request, int result, Intent data) {
+
                   super.onActivityResult(request, result, data);
 
                   if (request == FILE_REQUEST && fileCallback != null) {
                       Uri[] resultUris = null;
 
                       if (result == RESULT_OK && data != null) {
+
                           if (data.getClipData() != null) {
                               int count = data.getClipData().getItemCount();
                               resultUris = new Uri[count];
 
-                              for (int i = 0; i < count; i++)
+                              for (int i = 0; i < count; i++) {
                                   resultUris[i] =
                                       data.getClipData().getItemAt(i).getUri();
+                              }
 
                           } else if (data.getData() != null) {
                               resultUris = new Uri[]{data.getData()};
@@ -556,15 +675,21 @@ jobs:
               @Override
               protected void onSaveInstanceState(Bundle state) {
                   super.onSaveInstanceState(state);
-                  if (web != null) web.saveState(state);
+
+                  if (web != null) {
+                      web.saveState(state);
+                  }
               }
 
               @Override
               public void onBackPressed() {
+
                   if (customView != null) {
                       hideFullscreen();
+
                   } else if (web != null && web.canGoBack()) {
                       web.goBack();
+
                   } else {
                       super.onBackPressed();
                   }
@@ -572,6 +697,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
+
                   if (fileCallback != null) {
                       fileCallback.onReceiveValue(null);
                       fileCallback = null;
@@ -587,12 +713,15 @@ jobs:
           }
           EOF
 
-          sed -i "s/PLACEHOLDER/$PACKAGE_NAME/" "app/src/main/java/$PACKAGE_PATH/MainActivity.java"
+          sed -i "s/PLACEHOLDER/$PACKAGE_NAME/" \
+            "app/src/main/java/$PACKAGE_PATH/MainActivity.java"
 
       - name: Generate app icon
         env:
           BUILD_ID: ${{ inputs.build_id }}
         run: |
+          set -e
+
           python3 -m pip install Pillow
 
           python3 - <<'PY'
@@ -611,8 +740,16 @@ jobs:
               img = Image.new("RGBA", (512, 512), "#12344d")
               draw = ImageDraw.Draw(img)
               draw.rounded_rectangle(
-                  (35, 35, 477, 477), radius=100, fill="#35d5e8")
-              draw.text((115, 195), "</>", fill="#071827", stroke_width=2)
+                  (35, 35, 477, 477),
+                  radius=100,
+                  fill="#35d5e8"
+              )
+              draw.text(
+                  (115, 195),
+                  "</>",
+                  fill="#071827",
+                  stroke_width=2
+              )
 
           sizes = {
               "mipmap-mdpi": 48,
@@ -625,8 +762,11 @@ jobs:
           for folder, size in sizes.items():
               path = base / folder
               path.mkdir(parents=True, exist_ok=True)
-              img.resize((size, size),
-                  Image.Resampling.LANCZOS).save(path / "ic_launcher.png")
+
+              img.resize(
+                  (size, size),
+                  Image.Resampling.LANCZOS
+              ).save(path / "ic_launcher.png")
           PY
 
       - name: Build APK
