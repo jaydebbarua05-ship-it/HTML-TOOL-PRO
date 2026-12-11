@@ -64,6 +64,12 @@ function safeName(name) {
   return base.slice(0, 100);
 }
 
+function isFile(value) {
+  return value &&
+    typeof value.arrayBuffer === "function" &&
+    typeof value.size === "number";
+}
+
 function b64(bytes) {
   let binary = "";
   const chunk = 0x8000;
@@ -140,13 +146,63 @@ async function uploadFile(env, path, bytes, message) {
   );
 }
 
+function validateWebsiteUrl(value) {
+  const websiteUrl = String(value || "").trim();
+
+  if (!websiteUrl || websiteUrl.length > 2048) {
+    throw new Error("Please enter a valid website URL.");
+  }
+
+  let parsed;
+
+  try {
+    parsed = new URL(websiteUrl);
+  } catch {
+    throw new Error("Invalid website URL.");
+  }
+
+  if (
+    parsed.protocol !== "https:" &&
+    parsed.protocol !== "http:"
+  ) {
+    throw new Error("Website URL must start with http:// or https://");
+  }
+
+  if (!parsed.hostname) {
+    throw new Error("Website URL hostname is missing.");
+  }
+
+  return parsed.href;
+}
+
 async function build(request, env) {
   const form = await request.formData();
 
-  const appName = String(form.get("app_name") || "").trim();
-  const packageName = String(form.get("package_name") || "").trim();
-  const versionName = String(form.get("version_name") || "").trim();
+  const contentType = String(
+    form.get("content_type") || "html"
+  ).trim().toLowerCase();
+
+  const appName = String(
+    form.get("app_name") || ""
+  ).trim();
+
+  const packageName = String(
+    form.get("package_name") || ""
+  ).trim();
+
+  const versionName = String(
+    form.get("version_name") || ""
+  ).trim();
+
   const html = String(form.get("html") || "");
+
+  let websiteUrl = "";
+
+  if (!["html", "url"].includes(contentType)) {
+    return json({
+      error: "Invalid content type. Use html or url."
+    }, 400);
+  }
 
   if (!appName || appName.length > 40) {
     return json({
@@ -154,7 +210,9 @@ async function build(request, env) {
     }, 400);
   }
 
-  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
+  if (
+    !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)
+  ) {
     return json({
       error: "Invalid Android package name."
     }, 400);
@@ -166,35 +224,63 @@ async function build(request, env) {
     }, 400);
   }
 
-  if (!html.trim()) {
-    return json({ error: "HTML content is empty." }, 400);
+  let htmlBytes = new Uint8Array(0);
+
+  if (contentType === "html") {
+    if (!html.trim()) {
+      return json({
+        error: "HTML content is empty."
+      }, 400);
+    }
+
+    htmlBytes = new TextEncoder().encode(html);
+
+    if (htmlBytes.length > MAX_HTML) {
+      return json({
+        error: "HTML file exceeds 2 MB."
+      }, 413);
+    }
   }
 
-  const htmlBytes = new TextEncoder().encode(html);
-
-  if (htmlBytes.length > MAX_HTML) {
-    return json({ error: "HTML file exceeds 2 MB." }, 413);
+  if (contentType === "url") {
+    try {
+      websiteUrl = validateWebsiteUrl(
+        form.get("website_url")
+      );
+    } catch (error) {
+      return json({
+        error: error.message
+      }, 400);
+    }
   }
 
   const images = form.getAll("images").filter(
-    file => file &&
-      typeof file.arrayBuffer === "function" &&
-      file.size > 0
+    file => isFile(file) && file.size > 0
   );
 
   const icon = form.get("icon");
 
-  let total =
-    htmlBytes.length +
-    (icon && typeof icon.arrayBuffer === "function" ? icon.size : 0);
+  if (contentType === "url" && images.length > 0) {
+    return json({
+      error: "Website images are not uploaded in URL mode. The app opens the live website."
+    }, 400);
+  }
+
+  let total = htmlBytes.length;
+  let imageTotal = 0;
+
+  if (isFile(icon) && icon.size > 0) {
+    total += icon.size;
+  }
 
   for (const file of images) {
     total += file.size;
+    imageTotal += file.size;
   }
 
   if (
     total > MAX_TOTAL ||
-    images.reduce((n, file) => n + file.size, 0) > MAX_IMAGES
+    imageTotal > MAX_IMAGES
   ) {
     return json({
       error: "Uploaded files exceed the allowed size."
@@ -202,11 +288,12 @@ async function build(request, env) {
   }
 
   if (
-    icon &&
-    typeof icon.arrayBuffer === "function" &&
+    isFile(icon) &&
     icon.size > MAX_ICON
   ) {
-    return json({ error: "App icon exceeds 5 MB." }, 413);
+    return json({
+      error: "App icon exceeds 5 MB."
+    }, 413);
   }
 
   if (images.length > 30) {
@@ -218,35 +305,37 @@ async function build(request, env) {
   const buildId = crypto.randomUUID().replace(/-/g, "");
   const base = `build-input/${buildId}`;
 
-  await uploadFile(
-    env,
-    `${base}/website.html`,
-    htmlBytes,
-    `Upload HTML TOOL PRO website ${buildId}`
-  );
-
-  for (const file of images) {
-    const name = safeName(file.name);
-
-    if (!IMAGE_EXT.test(name)) {
-      throw new Error("Unsupported image type: " + name);
-    }
-
-    const bytes = new Uint8Array(await file.arrayBuffer());
-
+  // HTML mode: upload the website and its images.
+  if (contentType === "html") {
     await uploadFile(
       env,
-      `${base}/images/${name}`,
-      bytes,
-      `Upload website image ${name} for ${buildId}`
+      `${base}/website.html`,
+      htmlBytes,
+      `Upload HTML TOOL PRO website ${buildId}`
     );
+
+    for (const file of images) {
+      const name = safeName(file.name);
+
+      if (!IMAGE_EXT.test(name)) {
+        throw new Error("Unsupported image type: " + name);
+      }
+
+      const bytes = new Uint8Array(
+        await file.arrayBuffer()
+      );
+
+      await uploadFile(
+        env,
+        `${base}/images/${name}`,
+        bytes,
+        `Upload website image ${name} for ${buildId}`
+      );
+    }
   }
 
-  if (
-    icon &&
-    typeof icon.arrayBuffer === "function" &&
-    icon.size > 0
-  ) {
+  // Optional app icon for both modes.
+  if (isFile(icon) && icon.size > 0) {
     const type = icon.type || "";
 
     if (!["image/png", "image/jpeg", "image/webp"].includes(type)) {
@@ -257,7 +346,9 @@ async function build(request, env) {
       type === "image/png" ? "png" :
       type === "image/jpeg" ? "jpg" : "webp";
 
-    const bytes = new Uint8Array(await icon.arrayBuffer());
+    const bytes = new Uint8Array(
+      await icon.arrayBuffer()
+    );
 
     await uploadFile(
       env,
@@ -267,6 +358,7 @@ async function build(request, env) {
     );
   }
 
+  // Start the GitHub Actions APK build.
   await gh(
     env,
     `/repos/${env.GH_OWNER}/${env.GH_REPO}/actions/workflows/${encodeURIComponent(env.GH_WORKFLOW || "build-apk.yml")}/dispatches`,
@@ -278,12 +370,12 @@ async function build(request, env) {
       body: JSON.stringify({
         ref: env.GH_BRANCH || "main",
         inputs: {
-          content_type: "html",
+          content_type: contentType,
           app_name: appName,
           package_name: packageName,
           version_name: versionName,
           build_id: buildId,
-          website_url: ""
+          website_url: contentType === "url" ? websiteUrl : ""
         }
       })
     }
@@ -292,6 +384,7 @@ async function build(request, env) {
   return json({
     ok: true,
     build_id: buildId,
+    content_type: contentType,
     message: "Files uploaded and GitHub Actions dispatched."
   });
 }
@@ -359,18 +452,29 @@ async function status(env, buildId) {
     run_number: run.run_number
   };
 
-  if (run.status === "completed" && run.conclusion === "success") {
-    const artifact = await getBuildArtifact(env, run, buildId);
+  if (
+    run.status === "completed" &&
+    run.conclusion === "success"
+  ) {
+    const artifact = await getBuildArtifact(
+      env,
+      run,
+      buildId
+    );
 
     if (artifact) {
       result.artifact_id = artifact.id;
       result.artifact_name = artifact.name;
     } else {
-      result.message = "Build succeeded, but its ZIP artifact was not found.";
+      result.message =
+        "Build succeeded, but its ZIP artifact was not found.";
     }
   }
 
-  if (run.status === "completed" && run.conclusion !== "success") {
+  if (
+    run.status === "completed" &&
+    run.conclusion !== "success"
+  ) {
     result.message = "GitHub Actions build failed.";
   }
 
@@ -390,7 +494,11 @@ async function download(env, buildId) {
     }, 409);
   }
 
-  const artifact = await getBuildArtifact(env, run, buildId);
+  const artifact = await getBuildArtifact(
+    env,
+    run,
+    buildId
+  );
 
   if (!artifact) {
     return json({
