@@ -4,603 +4,385 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#101525">
+<meta name="theme-color" content="#101827">
 <title>HTML TOOL PRO</title>
 
 <style>
 :root {
-  --bg: #101525;
-  --panel: #192238;
-  --panel2: #202c45;
-  --text: #f4f6ff;
-  --muted: #aab5ce;
-  --accent: #4f8cff;
-  --green: #20c997;
-  --red: #ff647c;
-  --border: #34425e;
+  --bg:#101827;
+  --panel:#192538;
+  --panel2:#223149;
+  --text:#f4f7fb;
+  --muted:#aab7ca;
+  --blue:#3987ff;
+  --green:#16b879;
+  --red:#ed5b68;
+  --border:#34445c;
 }
-
-* { box-sizing: border-box; }
-
+* {box-sizing:border-box}
 body {
-  margin: 0;
-  padding: 16px;
-  background: var(--bg);
-  color: var(--text);
-  font-family: Arial, sans-serif;
+  margin:0;
+  padding:15px;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
 }
-
-.container {
-  max-width: 950px;
-  margin: auto;
-}
-
-header {
-  text-align: center;
-  padding: 18px 8px 22px;
-}
-
-header h1 {
-  margin: 0;
-  font-size: 27px;
-  color: #70a5ff;
-}
-
-header p {
-  color: var(--muted);
-  margin: 9px 0 0;
-  font-size: 14px;
-}
-
+.container {max-width:950px;margin:auto}
+header {text-align:center;padding:15px 5px 20px}
+header h1 {margin:0;color:#62a5ff;font-size:27px}
+header p {color:var(--muted);font-size:14px}
 .tabs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  margin-bottom: 16px;
+  display:flex;
+  gap:7px;
+  overflow-x:auto;
+  margin-bottom:15px;
 }
-
 .tab {
-  flex: 1;
-  min-width: 110px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  padding: 13px 9px;
-  border-radius: 9px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: bold;
+  flex:1;
+  min-width:105px;
+  padding:12px 8px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:var(--panel);
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
 }
-
-.tab.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: white;
+.tab.active {background:var(--blue);border-color:var(--blue)}
+.panel {
+  display:none;
+  background:var(--panel);
+  border:1px solid var(--border);
+  padding:16px;
+  border-radius:13px;
+  margin-bottom:15px;
 }
-
-.section {
-  display: none;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  padding: 17px;
-  border-radius: 13px;
-}
-
-.section.active { display: block; }
-
-h2 {
-  font-size: 20px;
-  margin: 0 0 15px;
-}
-
-h3 {
-  font-size: 15px;
-  margin: 17px 0 8px;
-}
-
+.panel.active {display:block}
+h2 {font-size:19px;margin-top:0}
+h3 {font-size:15px;margin-bottom:9px}
 label {
-  display: block;
-  margin: 13px 0 7px;
-  font-size: 14px;
-  font-weight: bold;
+  display:block;
+  margin:13px 0 6px;
+  font-size:14px;
+  font-weight:bold;
 }
-
-input,
-textarea,
-select {
-  width: 100%;
-  padding: 12px;
-  background: #0e1729;
-  color: white;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  outline: none;
-  font-size: 14px;
+input,textarea,select {
+  width:100%;
+  padding:12px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:#101b2b;
+  color:white;
+  font-size:14px;
 }
-
-input:focus,
-textarea:focus,
-select:focus {
-  border-color: var(--accent);
-}
-
 textarea {
-  min-height: 220px;
-  resize: vertical;
-  font-family: Consolas, monospace;
-  line-height: 1.5;
+  min-height:190px;
+  resize:vertical;
+  font-family:monospace;
 }
-
+input[type=file] {padding:9px}
 button {
-  border: 0;
-  border-radius: 8px;
-  padding: 12px 15px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
+  border:0;
+  border-radius:8px;
+  padding:12px 15px;
+  background:var(--blue);
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+  margin:5px 3px 5px 0;
 }
-
-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+button.secondary {background:#45566f}
+button.success {background:var(--green)}
+button.danger {background:var(--red)}
+button:disabled {opacity:.55;cursor:not-allowed}
+.row {display:flex;gap:8px;flex-wrap:wrap}
+.row button {flex:1}
+.small {font-size:12px;color:var(--muted);line-height:1.6}
+.note {
+  background:#243650;
+  padding:11px;
+  border-radius:8px;
+  color:#d5e5ff;
+  font-size:13px;
+  line-height:1.6;
+  margin:10px 0;
 }
-
-.primary { background: var(--accent); color: white; }
-.success { background: var(--green); color: #071b18; }
-.secondary {
-  background: var(--panel2);
-  color: white;
-  border: 1px solid var(--border);
+.radio-card {
+  display:flex;
+  gap:10px;
+  align-items:flex-start;
+  padding:11px;
+  margin:8px 0;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:#142033;
 }
-.danger { background: var(--red); color: white; }
-
-.button-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-  margin-top: 12px;
+.radio-card input {
+  width:auto;
+  margin-top:3px;
 }
-
-.button-row button {
-  flex: 1;
-  min-width: 110px;
+.radio-card label {
+  margin:0;
+  font-weight:normal;
+  line-height:1.5;
 }
-
+.radio-card strong {display:block;margin-bottom:3px}
 #preview {
-  width: 100%;
-  height: 400px;
-  background: white;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  margin-top: 12px;
+  width:100%;
+  height:350px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:white;
 }
-
-.info {
-  background: #122c49;
-  border: 1px solid #28517c;
-  color: #d5e8ff;
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  line-height: 1.6;
-  margin: 12px 0;
-}
-
-.warning {
-  background: #392b17;
-  border: 1px solid #765522;
-  color: #ffe0a3;
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  line-height: 1.6;
-  margin: 12px 0;
-}
-
-.mode-box {
-  background: #111b30;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 13px;
-  margin: 12px 0;
-}
-
-.mode-option {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 0;
-  cursor: pointer;
-}
-
-.mode-option input {
-  width: auto;
-  margin-top: 3px;
-}
-
-.mode-option strong {
-  display: block;
-  margin-bottom: 4px;
-}
-
-.mode-option small {
-  color: var(--muted);
-  line-height: 1.5;
-}
-
-.status-box {
-  margin-top: 16px;
-  padding: 13px;
-  border-radius: 9px;
-  background: #0e1729;
-  border: 1px solid var(--border);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.status-title {
-  font-weight: bold;
-  margin-bottom: 5px;
-}
-
-.status-message {
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .progress {
-  height: 8px;
-  background: #293650;
-  border-radius: 10px;
-  overflow: hidden;
-  margin-top: 12px;
+  height:12px;
+  background:#0c1421;
+  border-radius:20px;
+  overflow:hidden;
+  margin:12px 0;
 }
-
-.progress-bar {
-  height: 100%;
-  width: 0%;
-  background: var(--green);
-  transition: width .3s;
+#progressBar {
+  width:0%;
+  height:100%;
+  background:var(--green);
+  transition:width .3s;
 }
-
-.hidden { display: none !important; }
-
-.file-note {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 6px;
-  line-height: 1.5;
+#status {
+  padding:12px;
+  background:#101b2b;
+  border:1px solid var(--border);
+  border-radius:8px;
+  overflow-wrap:anywhere;
+  font-size:13px;
+  line-height:1.6;
 }
-
+.hidden {display:none!important}
 footer {
-  text-align: center;
-  color: var(--muted);
-  font-size: 12px;
-  padding: 22px 5px;
-}
-
-@media (max-width: 550px) {
-  body { padding: 10px; }
-  .section { padding: 13px; }
-  header h1 { font-size: 23px; }
-  .tab {
-    font-size: 12px;
-    padding: 12px 7px;
-  }
+  text-align:center;
+  color:var(--muted);
+  font-size:12px;
+  padding:20px 5px;
 }
 </style>
 </head>
 
 <body>
-
 <div class="container">
 
 <header>
   <h1>HTML TOOL PRO</h1>
-  <p>HTML Viewer, Editor and Android APK Builder</p>
+  <p>HTML Editor, Website Preview and Android APK Builder</p>
 </header>
 
 <div class="tabs">
-  <button class="tab active" data-tab="editorSection">HTML Editor</button>
-  <button class="tab" data-tab="textSection">Text to HTML</button>
-  <button class="tab" data-tab="apkSection">APK Builder</button>
+  <button class="tab active" data-tab="editorPanel">HTML Editor</button>
+  <button class="tab" data-tab="textPanel">Text to HTML</button>
+  <button class="tab" data-tab="apkPanel">APK Builder</button>
 </div>
 
 <!-- HTML EDITOR -->
-
-<section class="section active" id="editorSection">
-
+<section class="panel active" id="editorPanel">
   <h2>HTML Viewer & Editor</h2>
+  <label for="editor">HTML Code</label>
+  <textarea id="editor" spellcheck="false"><!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My First Website</title>
+<style>
+body {
+  font-family: Arial;
+  text-align: center;
+  padding: 30px;
+  background: #eef4ff;
+}
+h1 {color:#1769e0}
+</style>
+</head>
+<body>
+<h1>Hello from HTML TOOL PRO!</h1>
+<p>Your website is ready.</p>
+</body>
+</html></textarea>
 
-  <label for="editor">Enter HTML Code</label>
-  <textarea id="editor" spellcheck="false" placeholder="Paste your HTML code here..."></textarea>
-
-  <div class="button-row">
-    <button class="primary" id="runPreview">Run Preview</button>
-    <button class="secondary" id="copyCode">Copy Code</button>
-    <button class="success" id="downloadHtml">Download HTML</button>
+  <div class="row">
+    <button onclick="runPreview()">Run Preview</button>
+    <button class="secondary" onclick="copyEditor()">Copy Code</button>
+    <button class="success" onclick="downloadEditor()">Download HTML</button>
   </div>
 
-  <h3>Live Preview</h3>
-
-  <iframe
-    id="preview"
-    title="HTML Preview"
-    sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"
-  ></iframe>
-
+  <h3>Website Preview</h3>
+  <iframe id="preview" sandbox="allow-scripts allow-forms allow-modals"></iframe>
 </section>
 
 <!-- TEXT TO HTML -->
+<section class="panel" id="textPanel">
+  <h2>Text to HTML Converter</h2>
+  <label for="plainText">Enter your text</label>
+  <textarea id="plainText" placeholder="Write your text here..."></textarea>
 
-<section class="section" id="textSection">
-
-  <h2>Text to HTML</h2>
-
-  <label for="plainText">Enter Your Text</label>
-  <textarea id="plainText" placeholder="Write or paste your text here..."></textarea>
-
-  <div class="button-row">
-    <button class="primary" id="convertText">Convert to HTML</button>
-    <button class="secondary" id="clearText">Clear</button>
+  <div class="row">
+    <button onclick="convertText()">Convert to HTML</button>
+    <button class="secondary" onclick="clearText()">Clear</button>
   </div>
 
-  <label for="convertedHtml">Generated HTML</label>
-  <textarea id="convertedHtml" readonly placeholder="Converted HTML will appear here..."></textarea>
+  <label for="generatedHtml">Generated HTML</label>
+  <textarea id="generatedHtml" spellcheck="false"></textarea>
 
-  <div class="button-row">
-    <button class="success" id="copyConverted">Copy HTML</button>
-    <button class="secondary" id="useConverted">Use in Editor</button>
+  <div class="row">
+    <button class="success" onclick="copyGenerated()">Copy HTML</button>
+    <button onclick="useGenerated()">Use in Editor</button>
   </div>
-
 </section>
 
 <!-- APK BUILDER -->
-
-<section class="section" id="apkSection">
-
+<section class="panel" id="apkPanel">
   <h2>Android APK Builder</h2>
 
-  <div class="info">
-    एक ही Builder में चार प्रकार से Android APK बनाने के विकल्प उपलब्ध होंगे।
-    अपनी वेबसाइट या Android प्रोजेक्ट के अनुसार विकल्प चुनें।
+  <div class="note">
+    Create an Android APK from HTML, a website URL, a complete website ZIP or an Android Project ZIP.
   </div>
 
-  <label>Choose Build Type</label>
+  <h3>1. Select Build Mode</h3>
 
-  <div class="mode-box">
-
-    <label class="mode-option">
-      <input type="radio" name="contentType" value="html" checked>
-      <span>
-        <strong>1. HTML Code + Images (Offline)</strong>
-        <small>
-          HTML कोड और अलग-अलग Images अपलोड करें।
-          वेबसाइट की फाइलें APK के अंदर रखी जाएँगी।
-        </small>
-      </span>
+  <div class="radio-card">
+    <input type="radio" name="contentType" id="modeHtml" value="html" checked>
+    <label for="modeHtml">
+      <strong>HTML + Images</strong>
+      Upload your HTML file and its images separately.
     </label>
-
-    <label class="mode-option">
-      <input type="radio" name="contentType" value="url">
-      <span>
-        <strong>2. Website URL (Online)</strong>
-        <small>
-          अपनी लाइव वेबसाइट का लिंक डालें।
-          ऐप इंटरनेट के माध्यम से वेबसाइट खोलेगा।
-        </small>
-      </span>
-    </label>
-
-    <label class="mode-option">
-      <input type="radio" name="contentType" value="website_zip">
-      <span>
-        <strong>3. Complete Website ZIP</strong>
-        <small>
-          पूरी वेबसाइट की ZIP अपलोड करें।
-          HTML, CSS, JavaScript, Images और अन्य फाइलों का folder structure रखा जाएगा।
-        </small>
-      </span>
-    </label>
-
-    <label class="mode-option">
-      <input type="radio" name="contentType" value="android_project_zip">
-      <span>
-        <strong>4. Android Project ZIP</strong>
-        <small>
-          पूरा Android Studio Gradle Project ZIP अपलोड करें।
-          मूल Android कोड और उपलब्ध ऐप सुविधाओं के साथ उसी प्रोजेक्ट को Build किया जाएगा।
-        </small>
-      </span>
-    </label>
-
   </div>
 
-  <!-- URL MODE -->
-
-  <div id="urlFields" class="hidden">
-
-    <label for="websiteUrl">Website URL</label>
-    <input
-      type="url"
-      id="websiteUrl"
-      placeholder="https://example.com"
-      autocomplete="url"
-    >
-
-    <div class="info">
-      पूरा वेबसाइट लिंक डालें। URL मोड में APK लाइव वेबसाइट खोलेगा।
-      वेबसाइट में बाद में किए गए ऑनलाइन बदलाव भी ऐप में दिखाई दे सकते हैं।
-    </div>
-
+  <div class="radio-card">
+    <input type="radio" name="contentType" id="modeUrl" value="url">
+    <label for="modeUrl">
+      <strong>Website URL</strong>
+      Create an app that opens your online website.
+    </label>
   </div>
 
-  <!-- HTML MODE -->
+  <div class="radio-card">
+    <input type="radio" name="contentType" id="modeWebsiteZip" value="website_zip">
+    <label for="modeWebsiteZip">
+      <strong>Complete Website ZIP</strong>
+      Upload a ZIP containing index.html and website files.
+    </label>
+  </div>
 
+  <div class="radio-card">
+    <input type="radio" name="contentType" id="modeAndroidZip" value="android_project_zip">
+    <label for="modeAndroidZip">
+      <strong>Android Project ZIP</strong>
+      Upload an existing Android Gradle project ZIP.
+    </label>
+  </div>
+
+  <!-- HTML INPUTS -->
   <div id="htmlFields">
+    <label for="apkHtml">Select HTML File</label>
+    <input type="file" id="apkHtml" accept=".html,.htm,text/html">
+    <p class="small">Select your website's HTML file. Maximum size: 2 MB.</p>
 
-    <label for="apkHtml">HTML Website Code</label>
-    <textarea
-      id="apkHtml"
-      spellcheck="false"
-      placeholder="Paste your complete HTML code here..."
-    ></textarea>
-
-    <div class="file-note">
-      चाहें तो HTML Editor वाले टैब से अपना कोड यहाँ कॉपी कर सकते हैं।
-    </div>
-
-    <label for="images">Website Images (Optional)</label>
-    <input
-      type="file"
-      id="images"
-      accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/avif"
-      multiple
-    >
-
-    <div class="file-note">
-      अधिकतम 30 Images। HTML में सही relative paths इस्तेमाल करें,
-      जैसे images/photo.jpg।
-    </div>
-
+    <label for="images">Select Website Images (optional)</label>
+    <input type="file" id="images" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/avif" multiple>
+    <p class="small">Upload images separately. Use matching image filenames in your HTML code. Maximum total image size: 20 MB.</p>
   </div>
 
-  <!-- WEBSITE ZIP MODE -->
+  <!-- URL INPUT -->
+  <div id="urlFields" class="hidden">
+    <label for="websiteUrl">Website URL</label>
+    <input type="url" id="websiteUrl" placeholder="https://example.com">
+  </div>
 
+  <!-- WEBSITE ZIP -->
   <div id="websiteZipFields" class="hidden">
-
-    <label for="websiteZip">Complete Website ZIP File</label>
-    <input
-      type="file"
-      id="websiteZip"
-      accept=".zip,application/zip,application/x-zip-compressed"
-    >
-
-    <div class="info">
-      अपनी पूरी वेबसाइट की ZIP फाइल चुनें। इसमें index.html,
-      CSS, JavaScript, Images और अन्य वेबसाइट फाइलें शामिल होनी चाहिए।
-      ZIP में index.html मुख्य फोल्डर में या एक ही top-level folder के अंदर होना चाहिए।
-    </div>
-
-    <div class="warning">
-      ZIP में फाइलों के relative paths सुरक्षित रखने की कोशिश की जाएगी।
-      बहुत बड़ी ZIP या गलत folder structure वाली वेबसाइट Build नहीं हो सकती।
-    </div>
-
+    <label for="websiteZip">Complete Website ZIP</label>
+    <input type="file" id="websiteZip" accept=".zip,application/zip">
+    <p class="small">ZIP must contain index.html at its root or inside one top-level folder. Maximum size: 18 MB.</p>
   </div>
 
-  <!-- ANDROID PROJECT ZIP MODE -->
-
+  <!-- ANDROID PROJECT ZIP -->
   <div id="androidZipFields" class="hidden">
-
-    <label for="androidProjectZip">Android Studio Project ZIP</label>
-    <input
-      type="file"
-      id="androidProjectZip"
-      accept=".zip,application/zip,application/x-zip-compressed"
-    >
-
-    <div class="info">
-      पूरा Android Studio Gradle Project ZIP चुनें।
-      इसमें settings.gradle या settings.gradle.kts और app module
-      जैसी आवश्यक Android project files होनी चाहिए।
-    </div>
-
-    <div class="warning">
-      इस विकल्प में ZIP के अंदर मौजूद मूल Android प्रोजेक्ट Build होगा।
-      मूल App Name, Package Name, Version और Icon प्रोजेक्ट के अनुसार रहेंगे।
-      ऊपर दी गई सामान्य App Settings इस विकल्प में लागू नहीं होंगी।
-      हर Android प्रोजेक्ट का Build सफल होना निश्चित नहीं है।
-    </div>
-
-    <div class="file-note">
-      ZIP बनाने से पहले अनावश्यक build folders, .gradle cache और
-      बड़े temporary files हटाएँ। केवल पूरा source project रखें।
-    </div>
-
-  </div>
-
-  <!-- COMMON APP SETTINGS -->
-
-  <div id="commonAppSettings">
-
-    <h3>Android App Settings</h3>
-
-    <label for="appName">App Name</label>
-    <input
-      type="text"
-      id="appName"
-      value="My HTML App"
-      maxlength="40"
-      placeholder="My HTML App"
-    >
-
-    <label for="packageName">Package Name</label>
-    <input
-      type="text"
-      id="packageName"
-      value="com.example.myhtmlapp"
-      placeholder="com.example.myhtmlapp"
-    >
-
-    <div class="file-note">
-      उदाहरण: com.example.myapp
-    </div>
-
-    <label for="versionName">Version</label>
-    <input
-      type="text"
-      id="versionName"
-      value="1.0.0"
-      placeholder="1.0.0"
-    >
-
-    <label for="appIcon">App Icon (Optional)</label>
-    <input
-      type="file"
-      id="appIcon"
-      accept="image/png,image/jpeg,image/webp"
-    >
-
-    <div class="file-note">
-      PNG, JPG या WebP फाइल चुनें। अधिकतम 5 MB।
-    </div>
-
-  </div>
-
-  <div class="warning">
-    ध्यान दें: HTML और Website ZIP मोड में ऐप Android WebView के माध्यम से चलेगा।
-    JavaScript, वेबसाइट डाउनलोड, File Upload, Gallery और Media Playback जैसी
-    सुविधाएँ Android प्रोजेक्ट में लागू सपोर्ट पर निर्भर करेंगी।
-    Android Project ZIP मोड में मूल प्रोजेक्ट की सुविधाएँ उसके अपने कोड पर निर्भर होंगी।
-  </div>
-
-  <div class="button-row">
-    <button class="success" id="createApk">Create APK</button>
-    <button class="secondary" id="resetApk">Reset</button>
-  </div>
-
-  <div class="status-box" id="buildStatus">
-    <div class="status-title" id="statusTitle">Ready</div>
-    <div class="status-message" id="statusMessage">
-      अपनी वेबसाइट या Android Project का प्रकार चुनें।
-    </div>
-
-    <div class="progress">
-      <div class="progress-bar" id="progressBar"></div>
+    <label for="androidProjectZip">Android Project ZIP</label>
+    <input type="file" id="androidProjectZip" accept=".zip,application/zip">
+    <p class="small">Upload a Gradle Android project ZIP containing settings.gradle or settings.gradle.kts. Maximum size: 18 MB.</p>
+    <div class="note">
+      The uploaded Android project keeps its own app name, package name, version and icon. Its Gradle project must be buildable in GitHub Actions.
     </div>
   </div>
 
-  <div class="button-row">
-    <button class="secondary" id="checkStatus" disabled>Check Status</button>
-    <button class="success" id="downloadApk" disabled>Download APK Package</button>
+  <hr style="border-color:#34445c;margin:22px 0">
+
+  <h3>2. Select Android App Type</h3>
+
+  <div class="radio-card">
+    <input type="radio" name="appType" id="appNormal" value="normal" checked>
+    <label for="appNormal">
+      <strong>Normal App</strong>
+      Standard app. Does not register HTML or media Open With options.
+    </label>
   </div>
 
-  <div class="file-note">
-    GitHub Actions से तैयार ZIP Package डाउनलोड होगा।
-    ZIP के अंदर APK फाइल मिलेगी।
+  <div class="radio-card">
+    <input type="radio" name="appType" id="appHtmlViewer" value="html_viewer">
+    <label for="appHtmlViewer">
+      <strong>HTML Viewer</strong>
+      Registers HTML document Open With support.
+    </label>
   </div>
 
+  <div class="radio-card">
+    <input type="radio" name="appType" id="appMediaPlayer" value="media_player">
+    <label for="appMediaPlayer">
+      <strong>Media Player</strong>
+      Registers audio and video Open With support.
+    </label>
+  </div>
+
+  <hr style="border-color:#34445c;margin:22px 0">
+
+  <h3>3. App Details</h3>
+
+  <label for="appName">App Name</label>
+  <input type="text" id="appName" value="My HTML App" maxlength="60" placeholder="My HTML App">
+
+  <label for="packageName">Package Name</label>
+  <input type="text" id="packageName" value="com.example.myhtmlapp" placeholder="com.example.myhtmlapp">
+
+  <label for="versionName">Version Name</label>
+  <input type="text" id="versionName" value="1.0.0" placeholder="1.0.0">
+
+  <label for="appIcon">App Icon (optional)</label>
+  <input type="file" id="appIcon" accept="image/png,image/jpeg,image/webp">
+  <p class="small">PNG, JPG or WEBP. Maximum size: 5 MB. Android Project ZIP keeps its original icon.</p>
+
+  <div class="note">
+    Use a different app name and package name for each new app. The selected app type controls its Android Open With registration.
+  </div>
+
+  <hr style="border-color:#34445c;margin:22px 0">
+
+  <h3>4. Build APK</h3>
+
+  <button class="success" id="buildBtn" onclick="startBuild()" style="width:100%">
+    Build Android APK
+  </button>
+
+  <div class="progress">
+    <div id="progressBar"></div>
+  </div>
+
+  <div id="status">Ready. Select your files and build mode.</div>
+
+  <div class="row" style="margin-top:12px">
+    <button class="secondary" id="statusBtn" onclick="checkStatus()" disabled>Check Status</button>
+    <button class="success" id="downloadBtn" onclick="downloadPackage()" disabled>Download APK Package</button>
+  </div>
+
+  <p class="small">
+    APK builds run through GitHub Actions. Downloaded package is a ZIP containing the generated APK. Artifacts are retained for 7 days.
+  </p>
 </section>
 
 <footer>
@@ -612,107 +394,70 @@ footer {
 <script>
 "use strict";
 
-/* API CONFIGURATION */
+const API_BASE = "https://html-tool-pro-api.jaydebbarua05.workers.dev";
 
-const API_BASE =
-  "https://html-tool-pro-api.jaydebbarua05.workers.dev";
-
-const MAX_ARCHIVE_SIZE = 18 * 1024 * 1024;
-const MAX_IMAGE_TOTAL = 20 * 1024 * 1024;
-const MAX_ICON_SIZE = 5 * 1024 * 1024;
-const MAX_TOTAL_UPLOAD = 24 * 1024 * 1024;
+let currentBuildId = "";
+let currentBuildStatus = "";
+let isBuilding = false;
 
 const $ = id => document.getElementById(id);
 
-let currentBuildId = "";
-let pollTimer = null;
-let polling = false;
-let currentProgress = 0;
+function showStatus(message) {
+  $("status").textContent = message;
+}
 
+function setProgress(value) {
+  $("progressBar").style.width = Math.max(0, Math.min(100, value)) + "%";
+}
 
-/* TAB SYSTEM */
-
-document.querySelectorAll(".tab").forEach(button => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach(tab => {
-      tab.classList.remove("active");
-    });
-
-    document.querySelectorAll(".section").forEach(section => {
-      section.classList.remove("active");
-    });
-
-    button.classList.add("active");
-    $(button.dataset.tab).classList.add("active");
+function activateTab(id) {
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.classList.toggle("active", tab.dataset.tab === id);
   });
+
+  document.querySelectorAll(".panel").forEach(panel => {
+    panel.classList.toggle("active", panel.id === id);
+  });
+}
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => activateTab(tab.dataset.tab));
 });
-
-
-/* HTML PREVIEW */
 
 function runPreview() {
-  $("preview").srcdoc = $("editor").value;
+  const code = $("editor").value;
+  $("preview").srcdoc = code;
 }
 
-$("runPreview").addEventListener("click", runPreview);
-
-
-/* COPY HTML CODE */
-
-async function copyText(value) {
+async function copyEditor() {
   try {
-    await navigator.clipboard.writeText(value);
-    alert("Copied successfully!");
-  } catch (error) {
-    const temp = document.createElement("textarea");
-    temp.value = value;
-    document.body.appendChild(temp);
-    temp.select();
-    document.execCommand("copy");
-    temp.remove();
-    alert("Copied successfully!");
+    await navigator.clipboard.writeText($("editor").value);
+    alert("HTML code copied.");
+  } catch {
+    $("editor").select();
+    alert("Select and copy the code.");
   }
 }
 
-$("copyCode").addEventListener("click", () => {
-  copyText($("editor").value);
-});
-
-
-/* DOWNLOAD HTML */
-
-$("downloadHtml").addEventListener("click", () => {
-  const content = $("editor").value;
-
-  if (!content.trim()) {
-    alert("Please enter HTML code first.");
-    return;
-  }
-
-  const blob = new Blob(
-    [content],
-    { type: "text/html;charset=utf-8" }
-  );
-
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
 
-  link.href = url;
-  link.download = "index.html";
+function downloadEditor() {
+  const blob = new Blob([$ ("editor").value], {
+    type: "text/html;charset=utf-8"
+  });
+  downloadBlob(blob, "index.html");
+}
 
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 30000);
-});
-
-
-/* TEXT TO HTML */
-
-$("convertText").addEventListener("click", () => {
+function convertText() {
   const text = $("plainText").value;
 
   if (!text.trim()) {
@@ -724,696 +469,384 @@ $("convertText").addEventListener("click", () => {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+    .replace(/"/g, "&quot;");
 
   const paragraphs = escaped
     .split(/\n\s*\n/)
     .map(part => "<p>" + part.replace(/\n/g, "<br>") + "</p>")
     .join("\n");
 
-  const html =
+  $("generatedHtml").value =
 `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>My Page</title>
-<style>
-body {
-  font-family: Arial, sans-serif;
-  padding: 20px;
-  line-height: 1.6;
-}
-</style>
+<title>My Website</title>
 </head>
 <body>
 ${paragraphs}
 </body>
 </html>`;
+}
 
-  $("convertedHtml").value = html;
-});
-
-$("clearText").addEventListener("click", () => {
+function clearText() {
   $("plainText").value = "";
-  $("convertedHtml").value = "";
-});
-
-$("copyConverted").addEventListener("click", () => {
-  if (!$("convertedHtml").value.trim()) {
-    alert("No generated HTML to copy.");
-    return;
-  }
-
-  copyText($("convertedHtml").value);
-});
-
-$("useConverted").addEventListener("click", () => {
-  if (!$("convertedHtml").value.trim()) {
-    alert("Convert text first.");
-    return;
-  }
-
-  $("editor").value = $("convertedHtml").value;
-
-  document.querySelector('[data-tab="editorSection"]').click();
-  runPreview();
-});
-
-
-/* BUILD MODE */
-
-function getContentType() {
-  const selected = document.querySelector(
-    'input[name="contentType"]:checked'
-  );
-
-  return selected ? selected.value : "html";
+  $("generatedHtml").value = "";
 }
 
-function updateMode() {
-  const mode = getContentType();
-
-  $("htmlFields").classList.toggle(
-    "hidden",
-    mode !== "html"
-  );
-
-  $("urlFields").classList.toggle(
-    "hidden",
-    mode !== "url"
-  );
-
-  $("websiteZipFields").classList.toggle(
-    "hidden",
-    mode !== "website_zip"
-  );
-
-  $("androidZipFields").classList.toggle(
-    "hidden",
-    mode !== "android_project_zip"
-  );
-
-  const androidProjectMode = mode === "android_project_zip";
-
-  $("commonAppSettings").classList.toggle(
-    "hidden",
-    androidProjectMode
-  );
-}
-
-document.querySelectorAll(
-  'input[name="contentType"]'
-).forEach(input => {
-  input.addEventListener("change", updateMode);
-});
-
-
-/* API REQUEST */
-
-async function api(path, options = {}) {
-  const response = await fetch(API_BASE + path, options);
-
-  const contentType = response.headers.get("Content-Type") || "";
-
-  if (!response.ok) {
-    let message = "Request failed: HTTP " + response.status;
-
-    if (contentType.includes("application/json")) {
-      const data = await response.json();
-      message = data.error || data.message || message;
-    } else {
-      const text = await response.text();
-      if (text) message += " - " + text.slice(0, 300);
-    }
-
-    throw new Error(message);
-  }
-
-  if (contentType.includes("application/json")) {
-    return response.json();
-  }
-
-  return response;
-}
-
-
-/* FILE VALIDATION */
-
-function isZipFile(file) {
-  if (!file) return false;
-
-  return (
-    file.name.toLowerCase().endsWith(".zip") ||
-    file.type === "application/zip" ||
-    file.type === "application/x-zip-compressed"
-  );
-}
-
-function validateZipFile(file, label) {
-  if (!file) {
-    throw new Error(label + " ZIP file is required.");
-  }
-
-  if (!isZipFile(file)) {
-    throw new Error("Please select a valid .zip file for " + label + ".");
-  }
-
-  if (file.size === 0) {
-    throw new Error(label + " ZIP file is empty.");
-  }
-
-  if (file.size > MAX_ARCHIVE_SIZE) {
-    throw new Error(
-      label + " ZIP must be 18 MB or smaller. Remove unnecessary files and try again."
-    );
-  }
-}
-
-
-/* STATUS DISPLAY */
-
-function setStatus(title, message, progress) {
-  $("statusTitle").textContent = title;
-  $("statusMessage").textContent = message;
-
-  if (typeof progress === "number") {
-    currentProgress = Math.max(
-      0,
-      Math.min(100, progress)
-    );
-
-    $("progressBar").style.width =
-      currentProgress + "%";
-  }
-}
-
-function setBusy(busy) {
-  $("createApk").disabled = busy;
-  $("resetApk").disabled = busy;
-}
-
-function stopPolling() {
-  if (pollTimer) {
-    clearTimeout(pollTimer);
-    pollTimer = null;
-  }
-
-  polling = false;
-}
-
-
-/* BUILD STATUS CHECK */
-
-async function checkBuildStatus(manual = false) {
-  if (!currentBuildId) {
-    if (manual) alert("No active build found.");
-    return false;
-  }
-
+async function copyGenerated() {
   try {
-    const data = await api(
-      "/api/status?build_id=" +
-      encodeURIComponent(currentBuildId)
-    );
-
-    const status = String(data.status || "").toLowerCase();
-
-    if (
-      status === "queued" ||
-      status === "requested" ||
-      status === "waiting"
-    ) {
-      setStatus(
-        "Waiting",
-        data.message || "Waiting for GitHub Actions...",
-        Math.max(currentProgress, 10)
-      );
-
-      return false;
-    }
-
-    if (status === "in_progress") {
-      setStatus(
-        "Building APK",
-        "GitHub Actions is building your Android app...",
-        Math.max(currentProgress, 35)
-      );
-
-      return false;
-    }
-
-    if (
-      status === "completed" &&
-      data.conclusion === "success"
-    ) {
-      stopPolling();
-      setBusy(false);
-
-      if (data.artifact_id) {
-        $("downloadApk").disabled = false;
-
-        setStatus(
-          "Build Successful",
-          "Your APK package is ready. Tap Download APK Package.",
-          100
-        );
-      } else {
-        setStatus(
-          "Build Successful",
-          data.message || "Build completed, but the ZIP artifact was not found.",
-          100
-        );
-      }
-
-      return true;
-    }
-
-    if (status === "completed") {
-      stopPolling();
-      setBusy(false);
-
-      setStatus(
-        "Build Failed",
-        data.message || "GitHub Actions could not build the APK.",
-        0
-      );
-
-      return true;
-    }
-
-    setStatus(
-      "Build Status",
-      "Current status: " + status,
-      Math.max(currentProgress, 20)
-    );
-
-    return false;
-
-  } catch (error) {
-    setStatus(
-      "Status Check Error",
-      error.message,
-      currentProgress
-    );
-
-    return false;
+    await navigator.clipboard.writeText($("generatedHtml").value);
+    alert("Generated HTML copied.");
+  } catch {
+    $("generatedHtml").select();
+    alert("Select and copy the HTML.");
   }
 }
 
+function useGenerated() {
+  if (!$("generatedHtml").value.trim()) {
+    alert("Please convert text first.");
+    return;
+  }
 
-/* AUTOMATIC STATUS POLLING */
-
-async function pollBuild() {
-  if (!polling) return;
-
-  const finished = await checkBuildStatus(false);
-
-  if (!polling || finished) return;
-
-  pollTimer = setTimeout(pollBuild, 5000);
+  $("editor").value = $("generatedHtml").value;
+  activateTab("editorPanel");
+  runPreview();
 }
 
+function selectedContentType() {
+  return document.querySelector('input[name="contentType"]:checked').value;
+}
 
-/* CREATE APK */
+function selectedAppType() {
+  return document.querySelector('input[name="appType"]:checked').value;
+}
 
-$("createApk").addEventListener("click", async () => {
-  const mode = getContentType();
+function updateBuildFields() {
+  const type = selectedContentType();
 
+  $("htmlFields").classList.toggle("hidden", type !== "html");
+  $("urlFields").classList.toggle("hidden", type !== "url");
+  $("websiteZipFields").classList.toggle("hidden", type !== "website_zip");
+  $("androidZipFields").classList.toggle("hidden", type !== "android_project_zip");
+
+  const androidProject = type === "android_project_zip";
+
+  $("appName").disabled = androidProject;
+  $("packageName").disabled = androidProject;
+  $("versionName").disabled = androidProject;
+  $("appIcon").disabled = androidProject;
+}
+
+document.querySelectorAll('input[name="contentType"]').forEach(input => {
+  input.addEventListener("change", updateBuildFields);
+});
+
+updateBuildFields();
+
+function validPackage(value) {
+  return /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(value);
+}
+
+function validVersion(value) {
+  return /^[0-9A-Za-z][0-9A-Za-z._+-]{0,29}$/.test(value);
+}
+
+function getFileExtension(name) {
+  const parts = name.toLowerCase().split(".");
+  return parts.length > 1 ? parts.pop() : "";
+}
+
+function validateBuild() {
+  const type = selectedContentType();
   const appName = $("appName").value.trim();
   const packageName = $("packageName").value.trim();
   const versionName = $("versionName").value.trim();
 
-  const icon = $("appIcon").files[0] || null;
+  if (type !== "android_project_zip") {
+    if (!appName || appName.length > 60) {
+      throw new Error("Enter an app name between 1 and 60 characters.");
+    }
 
-  let websiteUrl = "";
-  let websiteZip = null;
-  let androidProjectZip = null;
+    if (!validPackage(packageName)) {
+      throw new Error("Enter a valid package name, such as com.example.myapp.");
+    }
 
-  const images = mode === "html"
-    ? Array.from($("images").files)
-    : [];
+    if (!validVersion(versionName)) {
+      throw new Error("Enter a valid version name.");
+    }
+  }
+
+  if (type === "html") {
+    const file = $("apkHtml").files[0];
+
+    if (!file) throw new Error("Please select an HTML file.");
+    if (!["html", "htm"].includes(getFileExtension(file.name))) {
+      throw new Error("Please select a valid HTML file.");
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      throw new Error("HTML file must be smaller than 2 MB.");
+    }
+
+    const images = Array.from($("images").files);
+    const imageTotal = images.reduce((sum, file) => sum + file.size, 0);
+
+    if (imageTotal > 20 * 1024 * 1024) {
+      throw new Error("Total image size must be below 20 MB.");
+    }
+
+    for (const image of images) {
+      if (!["png","jpg","jpeg","webp","gif","svg","avif"].includes(getFileExtension(image.name))) {
+        throw new Error("Unsupported image file: " + image.name);
+      }
+    }
+
+    if (file.size + imageTotal > 25 * 1024 * 1024) {
+      throw new Error("Total upload size is too large.");
+    }
+  }
+
+  if (type === "url") {
+    let url;
+
+    try {
+      url = new URL($("websiteUrl").value.trim());
+    } catch {
+      throw new Error("Please enter a valid website URL.");
+    }
+
+    if (!["http:", "https:"].includes(url.protocol)) {
+      throw new Error("Only HTTP and HTTPS URLs are supported.");
+    }
+  }
+
+  if (type === "website_zip") {
+    const file = $("websiteZip").files[0];
+
+    if (!file) throw new Error("Please select a Website ZIP file.");
+    if (getFileExtension(file.name) !== "zip") {
+      throw new Error("Website file must be a ZIP.");
+    }
+    if (file.size > 18 * 1024 * 1024) {
+      throw new Error("Website ZIP must be smaller than 18 MB.");
+    }
+  }
+
+  if (type === "android_project_zip") {
+    const file = $("androidProjectZip").files[0];
+
+    if (!file) throw new Error("Please select an Android Project ZIP.");
+    if (getFileExtension(file.name) !== "zip") {
+      throw new Error("Android Project file must be a ZIP.");
+    }
+    if (file.size > 18 * 1024 * 1024) {
+      throw new Error("Android Project ZIP must be smaller than 18 MB.");
+    }
+  }
+
+  if (type !== "android_project_zip") {
+    const icon = $("appIcon").files[0];
+
+    if (icon) {
+      if (!["png", "jpg", "jpeg", "webp"].includes(getFileExtension(icon.name))) {
+        throw new Error("App icon must be PNG, JPG or WEBP.");
+      }
+      if (icon.size > 5 * 1024 * 1024) {
+        throw new Error("App icon must be smaller than 5 MB.");
+      }
+    }
+  }
+}
+
+async function startBuild() {
+  if (isBuilding) return;
 
   try {
-
-    /* COMMON APP SETTINGS */
-
-    if (mode !== "android_project_zip") {
-
-      if (!appName || appName.length > 40) {
-        throw new Error(
-          "App Name is required and must be 40 characters or fewer."
-        );
-      }
-
-      if (
-        !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)
-      ) {
-        throw new Error("Please enter a valid Android package name.");
-      }
-
-      if (!/^\d+(\.\d+){0,2}$/.test(versionName)) {
-        throw new Error(
-          "Please enter a valid version, for example 1.0.0"
-        );
-      }
-    }
-
-    /* HTML MODE */
-
-    if (mode === "html") {
-      if (!$("apkHtml").value.trim()) {
-        throw new Error("Please enter your HTML code.");
-      }
-
-      if (images.length > 30) {
-        throw new Error("Maximum 30 images are allowed.");
-      }
-
-      const imageTotal = images.reduce(
-        (sum, file) => sum + file.size,
-        0
-      );
-
-      if (imageTotal > MAX_IMAGE_TOTAL) {
-        throw new Error("Total website images must be 20 MB or smaller.");
-      }
-
-      const htmlSize = new Blob(
-        [$("apkHtml").value]
-      ).size;
-
-      const total = htmlSize + imageTotal + (icon ? icon.size : 0);
-
-      if (total > MAX_TOTAL_UPLOAD) {
-        throw new Error("Total upload size must be 24 MB or smaller.");
-      }
-    }
-
-    /* URL MODE */
-
-    if (mode === "url") {
-      websiteUrl = $("websiteUrl").value.trim();
-
-      try {
-        const parsed = new URL(websiteUrl);
-
-        if (
-          parsed.protocol !== "https:" &&
-          parsed.protocol !== "http:"
-        ) {
-          throw new Error();
-        }
-      } catch {
-        throw new Error(
-          "Please enter a valid website URL starting with https:// or http://"
-        );
-      }
-    }
-
-    /* WEBSITE ZIP MODE */
-
-    if (mode === "website_zip") {
-      websiteZip = $("websiteZip").files[0] || null;
-      validateZipFile(websiteZip, "Website");
-
-      if (websiteZip.size + (icon ? icon.size : 0) > MAX_TOTAL_UPLOAD) {
-        throw new Error("Total upload size must be 24 MB or smaller.");
-      }
-    }
-
-    /* ANDROID PROJECT ZIP MODE */
-
-    if (mode === "android_project_zip") {
-      androidProjectZip = $("androidProjectZip").files[0] || null;
-      validateZipFile(androidProjectZip, "Android Project");
-    }
-
-    /* ICON VALIDATION */
-
-    if (icon && icon.size > MAX_ICON_SIZE) {
-      throw new Error("App icon must be 5 MB or smaller.");
-    }
-
+    validateBuild();
   } catch (error) {
     alert(error.message);
     return;
   }
 
-  stopPolling();
+  const type = selectedContentType();
+  const appType = selectedAppType();
 
+  const form = new FormData();
+
+  form.append("content_type", type);
+  form.append("app_type", appType);
+  form.append("app_name", $("appName").value.trim() || "My HTML App");
+  form.append("package_name", $("packageName").value.trim() || "com.example.myhtmlapp");
+  form.append("version_name", $("versionName").value.trim() || "1.0.0");
+
+  if (type === "html") {
+    form.append("html_file", $("apkHtml").files[0]);
+
+    for (const image of $("images").files) {
+      form.append("images", image, image.name);
+    }
+  }
+
+  if (type === "url") {
+    form.append("website_url", $("websiteUrl").value.trim());
+  }
+
+  if (type === "website_zip") {
+    form.append("website_zip", $("websiteZip").files[0]);
+  }
+
+  if (type === "android_project_zip") {
+    form.append("android_project_zip", $("androidProjectZip").files[0]);
+  }
+
+  if (type !== "android_project_zip") {
+    const icon = $("appIcon").files[0];
+    if (icon) form.append("app_icon", icon, icon.name);
+  }
+
+  isBuilding = true;
   currentBuildId = "";
-  $("checkStatus").disabled = true;
-  $("downloadApk").disabled = true;
-
-  setBusy(true);
-
-  setStatus(
-    "Uploading",
-    "Preparing your files and sending them to the build server...",
-    5
-  );
+  currentBuildStatus = "";
+  $("buildBtn").disabled = true;
+  $("statusBtn").disabled = true;
+  $("downloadBtn").disabled = true;
+  setProgress(5);
+  showStatus("Uploading files and submitting build request...");
 
   try {
-    const form = new FormData();
-
-    form.append("content_type", mode);
-
-    /*
-      Android Project ZIP mode keeps the original
-      project's app name, package and version.
-      These fallback values are only for workflow inputs.
-    */
-
-    form.append(
-      "app_name",
-      mode === "android_project_zip" ? "Android Project" : appName
-    );
-
-    form.append(
-      "package_name",
-      mode === "android_project_zip"
-        ? "com.example.androidproject"
-        : packageName
-    );
-
-    form.append(
-      "version_name",
-      mode === "android_project_zip" ? "1.0.0" : versionName
-    );
-
-    /* HTML CODE + IMAGES */
-
-    if (mode === "html") {
-      form.append("html", $("apkHtml").value);
-
-      images.forEach(file => {
-        form.append("images", file, file.name);
-      });
-    }
-
-    /* WEBSITE URL */
-
-    if (mode === "url") {
-      form.append("website_url", websiteUrl);
-    }
-
-    /* WEBSITE ZIP */
-
-    if (mode === "website_zip") {
-      form.append(
-        "website_zip",
-        websiteZip,
-        websiteZip.name
-      );
-    }
-
-    /* ANDROID PROJECT ZIP */
-
-    if (mode === "android_project_zip") {
-      form.append(
-        "android_project_zip",
-        androidProjectZip,
-        androidProjectZip.name
-      );
-    }
-
-    /*
-      Custom icon is used for generic HTML/URL/Website ZIP builds.
-      Android Project ZIP keeps its original project icon.
-    */
-
-    if (icon && mode !== "android_project_zip") {
-      form.append("icon", icon, icon.name);
-    }
-
-    const result = await api("/api/build", {
+    const response = await fetch(API_BASE + "/api/build", {
       method: "POST",
       body: form
     });
 
-    if (!result.ok || !result.build_id) {
-      throw new Error(
-        result.error || "Build request was not accepted."
-      );
+    const data = await response.json();
+
+    if (!response.ok || !data.ok || !data.build_id) {
+      throw new Error(data.error || "Build request failed.");
     }
 
-    currentBuildId = result.build_id;
+    currentBuildId = data.build_id;
+    currentBuildStatus = "queued";
 
-    $("checkStatus").disabled = false;
-
-    setStatus(
-      "Build Queued",
-      "Your files were submitted. Waiting for GitHub Actions...",
-      12
+    setProgress(10);
+    showStatus(
+      "Build request submitted successfully.\nBuild ID: " +
+      currentBuildId +
+      "\nOpen Check Status to see the build progress."
     );
 
-    polling = true;
-    pollBuild();
-
+    $("statusBtn").disabled = false;
+    await checkStatus();
   } catch (error) {
-    stopPolling();
-    setBusy(false);
-
-    setStatus(
-      "Build Request Failed",
-      error.message,
-      0
-    );
+    showStatus("Build request failed: " + error.message);
+    setProgress(0);
+  } finally {
+    isBuilding = false;
+    $("buildBtn").disabled = false;
   }
-});
+}
 
-
-/* MANUAL STATUS CHECK */
-
-$("checkStatus").addEventListener("click", async () => {
-  if (!currentBuildId) return;
-
-  $("checkStatus").disabled = true;
-
-  await checkBuildStatus(true);
-
-  $("checkStatus").disabled = false;
-});
-
-
-/* DOWNLOAD APK PACKAGE */
-
-$("downloadApk").addEventListener("click", async () => {
+async function checkStatus() {
   if (!currentBuildId) {
-    alert("No completed build found.");
+    showStatus("No build ID found. Start a new build first.");
     return;
   }
 
-  const button = $("downloadApk");
-  button.disabled = true;
-
-  setStatus(
-    "Downloading",
-    "Preparing your APK ZIP package...",
-    100
-  );
+  $("statusBtn").disabled = true;
+  showStatus("Checking GitHub Actions build status...");
 
   try {
     const response = await fetch(
-      API_BASE + "/api/download?build_id=" +
-      encodeURIComponent(currentBuildId)
+      API_BASE + "/api/status?build_id=" + encodeURIComponent(currentBuildId),
+      { method: "GET", cache: "no-store" }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.ok) {
+      throw new Error(data.error || "Status check failed.");
+    }
+
+    currentBuildStatus = data.status || "queued";
+
+    if (data.status === "completed" && data.conclusion === "success") {
+      setProgress(100);
+      showStatus("BUILD SUCCESSFUL\nYour APK package is ready to download.");
+      $("downloadBtn").disabled = false;
+    } else if (data.status === "completed") {
+      setProgress(0);
+      showStatus(
+        "BUILD FAILED\nConclusion: " + (data.conclusion || "unknown") +
+        (data.run_url ? "\nGitHub Actions: " + data.run_url : "")
+      );
+      $("downloadBtn").disabled = true;
+    } else if (data.status === "in_progress") {
+      setProgress(60);
+      showStatus("BUILD IN PROGRESS\nPlease check again after some time.");
+      $("downloadBtn").disabled = true;
+    } else {
+      setProgress(20);
+      showStatus("BUILD QUEUED\nWaiting for GitHub Actions to start.");
+      $("downloadBtn").disabled = true;
+    }
+
+    if (data.run_url) {
+      const link = document.createElement("a");
+      link.href = data.run_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "Open GitHub Actions build";
+      link.style.display = "block";
+      link.style.marginTop = "10px";
+      link.style.color = "#7db5ff";
+      $("status").appendChild(document.createElement("br"));
+      $("status").appendChild(link);
+    }
+  } catch (error) {
+    showStatus("Status check failed: " + error.message);
+  } finally {
+    $("statusBtn").disabled = false;
+  }
+}
+
+async function downloadPackage() {
+  if (!currentBuildId || currentBuildStatus !== "completed") {
+    alert("Build is not completed yet.");
+    return;
+  }
+
+  $("downloadBtn").disabled = true;
+  showStatus("Preparing APK package download...");
+
+  try {
+    const response = await fetch(
+      API_BASE + "/api/download?build_id=" + encodeURIComponent(currentBuildId),
+      { method: "GET" }
     );
 
     if (!response.ok) {
-      let message = "Download failed: HTTP " + response.status;
-
+      let message = "Download failed.";
       try {
         const data = await response.json();
         message = data.error || message;
       } catch {}
-
       throw new Error(message);
     }
 
     const blob = await response.blob();
+    downloadBlob(blob, "HTML-TOOL-PRO-" + currentBuildId + ".zip");
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "HTML-TOOL-PRO-" +
-      currentBuildId + ".zip";
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 30000);
-
-    setStatus(
-      "Download Started",
-      "ZIP package download started. Extract the ZIP file to find your APK.",
-      100
-    );
-
+    showStatus("APK package download started.");
   } catch (error) {
-    setStatus(
-      "Download Failed",
-      error.message,
-      100
-    );
-
-    alert(error.message);
-
+    showStatus("Download failed: " + error.message);
   } finally {
-    button.disabled = false;
+    $("downloadBtn").disabled = false;
   }
-});
+}
 
-
-/* RESET BUILDER */
-
-$("resetApk").addEventListener("click", () => {
-  stopPolling();
-
-  currentBuildId = "";
-  currentProgress = 0;
-
-  $("appName").value = "My HTML App";
-  $("packageName").value = "com.example.myhtmlapp";
-  $("versionName").value = "1.0.0";
-
-  $("websiteUrl").value = "";
-  $("apkHtml").value = "";
-
-  $("images").value = "";
-  $("appIcon").value = "";
-  $("websiteZip").value = "";
-  $("androidProjectZip").value = "";
-
-  document.querySelector(
-    'input[name="contentType"][value="html"]'
-  ).checked = true;
-
-  updateMode();
-
-  $("checkStatus").disabled = true;
-  $("downloadApk").disabled = true;
-
-  setBusy(false);
-
-  setStatus(
-    "Ready",
-    "Choose one of the four build options to create your APK.",
-    0
-  );
-});
-
-
-/* INITIALIZE */
-
-updateMode();
-
+runPreview();
 </script>
-
 </body>
 </html>
