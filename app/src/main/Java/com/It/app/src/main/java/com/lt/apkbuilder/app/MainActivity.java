@@ -6,6 +6,7 @@ import android.app.DownloadManager;
 import android.content.Context;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -18,6 +19,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.VideoView;
+import android.widget.MediaController;
+import android.widget.TextView;
+import android.graphics.Color;
+import android.view.Gravity;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -29,6 +35,11 @@ public class MainActivity extends Activity {
     private WebView webView;
     private FrameLayout rootLayout;
     private FrameLayout fullscreenContainer;
+
+    private FrameLayout mediaContainer;
+    private VideoView mediaView;
+    private MediaController mediaController;
+    private TextView mediaTitle;
 
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
@@ -52,8 +63,46 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         fullscreenContainer = new FrameLayout(this);
 
+        mediaContainer = new FrameLayout(this);
+        mediaContainer.setBackgroundColor(Color.BLACK);
+        mediaContainer.setVisibility(View.GONE);
+
+        mediaView = new VideoView(this);
+
+        mediaTitle = new TextView(this);
+        mediaTitle.setTextColor(Color.WHITE);
+        mediaTitle.setTextSize(18);
+        mediaTitle.setGravity(Gravity.CENTER);
+        mediaTitle.setText("LT Media Player");
+        mediaTitle.setBackgroundColor(Color.BLACK);
+
+        FrameLayout.LayoutParams titleParams =
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            );
+
+        mediaContainer.addView(
+            mediaView,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        );
+
+        mediaContainer.addView(mediaTitle, titleParams);
+
         rootLayout.addView(
             webView,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        );
+
+        rootLayout.addView(
+            mediaContainer,
             new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -70,6 +119,8 @@ public class MainActivity extends Activity {
 
         fullscreenContainer.setVisibility(View.GONE);
         setContentView(rootLayout);
+
+        setupMediaPlayer();
 
         WebSettings settings = webView.getSettings();
 
@@ -136,7 +187,6 @@ public class MainActivity extends Activity {
                 }
             }
 
-            // Video Full Screen support
             @Override
             public void onShowCustomView(
                 View view,
@@ -245,6 +295,129 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl(WEBSITE_URL);
+
+        // Open a video or audio file if Android sent one.
+        handleMediaIntent(getIntent());
+    }
+
+    private void setupMediaPlayer() {
+
+        mediaController = new MediaController(this);
+        mediaController.setAnchorView(mediaView);
+
+        mediaView.setMediaController(mediaController);
+
+        mediaView.setOnPreparedListener(
+            new MediaPlayer.OnPreparedListener() {
+                @Override
+                public void onPrepared(MediaPlayer player) {
+                    mediaView.start();
+                    mediaController.show();
+                }
+            }
+        );
+
+        mediaView.setOnCompletionListener(
+            new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer player) {
+                    showToast("Playback completed");
+                }
+            }
+        );
+
+        mediaView.setOnErrorListener(
+            new MediaPlayer.OnErrorListener() {
+                @Override
+                public boolean onError(
+                    MediaPlayer player,
+                    int what,
+                    int extra) {
+
+                    showToast(
+                        "This media format may not be supported"
+                    );
+
+                    return true;
+                }
+            }
+        );
+    }
+
+    private void handleMediaIntent(Intent intent) {
+
+        if (intent == null) {
+            return;
+        }
+
+        String action = intent.getAction();
+
+        if (!Intent.ACTION_VIEW.equals(action)) {
+            return;
+        }
+
+        Uri mediaUri = intent.getData();
+
+        if (mediaUri == null) {
+            return;
+        }
+
+        String mimeType = intent.getType();
+
+        if (mimeType == null) {
+            mimeType = getContentResolver().getType(mediaUri);
+        }
+
+        if (mimeType == null) {
+            mimeType = "";
+        }
+
+        if (!mimeType.startsWith("video/") &&
+            !mimeType.startsWith("audio/")) {
+
+            showToast("Unsupported media file");
+            return;
+        }
+
+        try {
+            getContentResolver().takePersistableUriPermission(
+                mediaUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            );
+        } catch (Exception ignored) {
+            // Some apps provide temporary URI permission only.
+        }
+
+        openMedia(mediaUri, mimeType);
+    }
+
+    private void openMedia(Uri uri, String mimeType) {
+
+        try {
+            mediaTitle.setText(
+                mimeType.startsWith("audio/")
+                    ? "LT Media Player - Audio"
+                    : "LT Media Player - Video"
+            );
+
+            webView.setVisibility(View.GONE);
+            mediaContainer.setVisibility(View.VISIBLE);
+
+            mediaView.setVideoURI(uri);
+            mediaView.requestFocus();
+
+        } catch (Exception e) {
+            mediaContainer.setVisibility(View.GONE);
+            webView.setVisibility(View.VISIBLE);
+            showToast("Unable to open media file");
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleMediaIntent(intent);
     }
 
     private void hideCustomView() {
@@ -550,6 +723,15 @@ public class MainActivity extends Activity {
             return;
         }
 
+        if (mediaContainer != null &&
+            mediaContainer.getVisibility() == View.VISIBLE) {
+
+            mediaView.stopPlayback();
+            mediaContainer.setVisibility(View.GONE);
+            webView.setVisibility(View.VISIBLE);
+            return;
+        }
+
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -563,6 +745,10 @@ public class MainActivity extends Activity {
         if (uploadCallback != null) {
             uploadCallback.onReceiveValue(null);
             uploadCallback = null;
+        }
+
+        if (mediaView != null) {
+            mediaView.stopPlayback();
         }
 
         if (customView != null) {
