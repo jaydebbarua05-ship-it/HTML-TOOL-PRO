@@ -151,6 +151,7 @@ jobs:
                   <activity
                       android:name=".MainActivity"
                       android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:screenOrientation="unspecified"
                       android:exported="true">
 
                       <intent-filter>
@@ -181,6 +182,7 @@ jobs:
           import android.app.DownloadManager;
           import android.content.ContentValues;
           import android.content.Intent;
+          import android.content.pm.ActivityInfo;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
@@ -206,6 +208,11 @@ jobs:
               private WebChromeClient.CustomViewCallback customCallback;
               private ValueCallback<Uri[]> fileCallback;
               private static final int FILE_REQUEST = 1001;
+
+              private int previousOrientation =
+                  ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+
+              private boolean orientationChanged = false;
 
               @Override
               protected void onCreate(Bundle state) {
@@ -267,6 +274,7 @@ jobs:
                       @Override
                       public void onShowCustomView(
                           View view, CustomViewCallback callback) {
+
                           if (customView != null) {
                               callback.onCustomViewHidden();
                               return;
@@ -274,6 +282,16 @@ jobs:
 
                           customView = view;
                           customCallback = callback;
+
+                          // Remember the orientation before fullscreen.
+                          previousOrientation = getRequestedOrientation();
+                          orientationChanged = true;
+
+                          // Force landscape while video is fullscreen.
+                          setRequestedOrientation(
+                              ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                          );
+
                           web.setVisibility(View.GONE);
                           fullscreen.setVisibility(View.VISIBLE);
 
@@ -387,6 +405,12 @@ jobs:
                   if (customCallback != null) {
                       customCallback.onCustomViewHidden();
                       customCallback = null;
+                  }
+
+                  // Restore the orientation from before fullscreen.
+                  if (orientationChanged) {
+                      setRequestedOrientation(previousOrientation);
+                      orientationChanged = false;
                   }
               }
 
