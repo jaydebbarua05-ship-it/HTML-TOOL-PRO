@@ -7,18 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       content_type:
-        description: Website source type
+        description: Website or Android project source
         required: true
         type: choice
         options:
           - html
           - url
+          - website_zip
+          - android_project_zip
 
       app_type:
         description: Android app type
-        required: false
-        default: normal
+        required: true
         type: choice
+        default: normal
         options:
           - normal
           - html_viewer
@@ -54,34 +56,21 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout latest main branch
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Validate build input
+      - name: Validate build inputs
+        shell: bash
         env:
           BUILD_ID: ${{ inputs.build_id }}
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          VERSION_NAME: ${{ inputs.version_name }}
           CONTENT_TYPE: ${{ inputs.content_type }}
           APP_TYPE: ${{ inputs.app_type }}
+          APP_NAME: ${{ inputs.app_name }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
           WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           set -e
@@ -91,83 +80,219 @@ jobs:
             exit 1
           }
 
+          [[ "$CONTENT_TYPE" =~ ^(html|url|website_zip|android_project_zip)$ ]] || {
+            echo "Invalid content type"
+            exit 1
+          }
+
+          [[ "$APP_TYPE" =~ ^(normal|html_viewer|media_player)$ ]] || {
+            echo "Invalid app type"
+            exit 1
+          }
+
           [[ "$PACKAGE_NAME" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]] || {
             echo "Invalid package name"
             exit 1
           }
 
-          [[ "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+)*$ ]] || {
+          [[ "$VERSION_NAME" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]{0,29}$ ]] || {
             echo "Invalid version"
             exit 1
           }
 
-          APP_TYPE="${APP_TYPE:-normal}"
-
-          case "$APP_TYPE" in
-            normal|html_viewer|media_player) ;;
-            *)
-              echo "Invalid app type"
-              exit 1
-              ;;
-          esac
-
-          if [ "$CONTENT_TYPE" = "html" ]; then
-            test -f "build-input/$BUILD_ID/website.html" || {
-              echo "Website HTML file not found"
-              exit 1
-            }
-
-          elif [ "$CONTENT_TYPE" = "url" ]; then
-            python3 - <<'PY'
-          import os
-          from urllib.parse import urlsplit
-
-          url = os.environ.get("WEBSITE_URL", "").strip()
-          parsed = urlsplit(url)
-
-          if parsed.scheme not in ("http", "https") or not parsed.netloc:
-              raise SystemExit("A valid HTTP or HTTPS website URL is required")
-
-          if parsed.username or parsed.password:
-              raise SystemExit("URLs containing credentials are not allowed")
-          PY
-
-          else
-            echo "Invalid content type"
-            exit 1
+          if [[ "$CONTENT_TYPE" == "html" ]]; then
+            test -s "build-input/$BUILD_ID/website.html"
           fi
 
-      - name: Create Android project
+          if [[ "$CONTENT_TYPE" == "url" ]]; then
+            [[ "$WEBSITE_URL" =~ ^https?:// ]] || {
+              echo "Invalid website URL"
+              exit 1
+            }
+          fi
+
+          if [[ "$CONTENT_TYPE" == "website_zip" ]]; then
+            test -s "build-input/$BUILD_ID/website_zip.zip"
+          fi
+
+          if [[ "$CONTENT_TYPE" == "android_project_zip" ]]; then
+            test -s "build-input/$BUILD_ID/android_project_zip.zip"
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare website files
+        if: inputs.content_type == 'html' || inputs.content_type == 'website_zip'
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          CONTENT_TYPE: ${{ inputs.content_type }}
+        run: |
+          set -e
+
+          mkdir -p prepared-website
+
+          if [ "$CONTENT_TYPE" = "html" ]; then
+            cp "build-input/$BUILD_ID/website.html" prepared-website/index.html
+
+            if [ -d "build-input/$BUILD_ID/images" ]; then
+              mkdir -p prepared-website/images
+              cp -R "build-input/$BUILD_ID/images/." prepared-website/images/
+            fi
+          else
+            python3 - <<'PY'
+          import os
+          import zipfile
+
+          archive = os.environ["BUILD_ID"]
+          archive = f"build-input/{archive}/website_zip.zip"
+          target = os.path.abspath("website-extracted")
+          os.makedirs(target, exist_ok=True)
+
+          with zipfile.ZipFile(archive) as z:
+              for item in z.infolist():
+                  name = item.filename.replace("\\", "/")
+                  parts = name.split("/")
+                  if name.startswith("/") or any(p == ".." for p in parts):
+                      raise SystemExit("Unsafe ZIP path found")
+                  destination = os.path.abspath(os.path.join(target, name))
+                  if not destination.startswith(target + os.sep) and destination != target:
+                      raise SystemExit("Unsafe ZIP entry")
+                  if item.is_dir():
+                      os.makedirs(destination, exist_ok=True)
+                  else:
+                      os.makedirs(os.path.dirname(destination), exist_ok=True)
+                      with z.open(item) as src, open(destination, "wb") as dst:
+                          dst.write(src.read())
+
+          candidates = []
+          for root, dirs, files in os.walk(target):
+              if "index.html" in files:
+                  candidates.append(os.path.join(root, "index.html"))
+
+          if not candidates:
+              raise SystemExit("ZIP must contain index.html")
+
+          chosen = None
+          for candidate in candidates:
+              if os.path.dirname(candidate) == target:
+                  chosen = candidate
+                  break
+
+          if chosen is None:
+              top_dirs = set()
+              for candidate in candidates:
+                  relative = os.path.relpath(candidate, target).split(os.sep)
+                  if len(relative) == 2:
+                      top_dirs.add(relative[0])
+              if len(top_dirs) == 1:
+                  chosen = os.path.join(target, next(iter(top_dirs)), "index.html")
+
+          if chosen is None:
+              raise SystemExit("Put index.html at ZIP root or in one top-level folder")
+
+          source_dir = os.path.dirname(chosen)
+          destination = os.path.abspath("prepared-website")
+          os.makedirs(destination, exist_ok=True)
+
+          import shutil
+          for item in os.listdir(source_dir):
+              src = os.path.join(source_dir, item)
+              dst = os.path.join(destination, item)
+              if os.path.isdir(src):
+                  shutil.copytree(src, dst, dirs_exist_ok=True)
+              else:
+                  shutil.copy2(src, dst)
+          PY
+          fi
+
+          test -s prepared-website/index.html
+
+      - name: Prepare Android project ZIP
+        if: inputs.content_type == 'android_project_zip'
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          set -e
+
+          python3 - <<'PY'
+          import os
+          import zipfile
+
+          archive = f"build-input/{os.environ['BUILD_ID']}/android_project_zip.zip"
+          target = os.path.abspath("android-project-extracted")
+          os.makedirs(target, exist_ok=True)
+
+          with zipfile.ZipFile(archive) as z:
+              for item in z.infolist():
+                  name = item.filename.replace("\\", "/")
+                  parts = name.split("/")
+                  if name.startswith("/") or any(p == ".." for p in parts):
+                      raise SystemExit("Unsafe ZIP path found")
+                  destination = os.path.abspath(os.path.join(target, name))
+                  if not destination.startswith(target + os.sep) and destination != target:
+                      raise SystemExit("Unsafe ZIP entry")
+                  if item.is_dir():
+                      os.makedirs(destination, exist_ok=True)
+                  else:
+                      os.makedirs(os.path.dirname(destination), exist_ok=True)
+                      with z.open(item) as src, open(destination, "wb") as dst:
+                          dst.write(src.read())
+
+          matches = []
+          for root, dirs, files in os.walk(target):
+              if "settings.gradle" in files or "settings.gradle.kts" in files:
+                  matches.append(root)
+
+          if not matches:
+              raise SystemExit("Android project ZIP must contain settings.gradle or settings.gradle.kts")
+
+          if len(matches) != 1:
+              raise SystemExit("ZIP must contain one Android Gradle project")
+
+          with open("android-project-dir.txt", "w") as f:
+              f.write(matches[0])
+          PY
+
+      - name: Create Android application project
+        if: inputs.content_type != 'android_project_zip'
         env:
           APP_NAME: ${{ inputs.app_name }}
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
-          BUILD_ID: ${{ inputs.build_id }}
-          CONTENT_TYPE: ${{ inputs.content_type }}
           APP_TYPE: ${{ inputs.app_type }}
+          CONTENT_TYPE: ${{ inputs.content_type }}
           WEBSITE_URL: ${{ inputs.website_url }}
+          BUILD_ID: ${{ inputs.build_id }}
         run: |
           set -e
 
-          APP_TYPE="${APP_TYPE:-normal}"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
 
-          mkdir -p app/src/main/assets/images
-          mkdir -p app/src/main/res/values
+          app = Path("generated-app")
+          package = os.environ["PACKAGE_NAME"]
+          package_path = package.replace(".", "/")
+          app_name = os.environ["APP_NAME"]
+          version = os.environ["VERSION_NAME"]
+          app_type = os.environ["APP_TYPE"]
+          content_type = os.environ["CONTENT_TYPE"]
+          website_url = os.environ.get("WEBSITE_URL", "")
 
-          PACKAGE_PATH=$(echo "$PACKAGE_NAME" | tr '.' '/')
-          mkdir -p "app/src/main/java/$PACKAGE_PATH"
+          (app / "app/src/main/java" / package_path).mkdir(parents=True, exist_ok=True)
+          (app / "app/src/main/assets").mkdir(parents=True, exist_ok=True)
+          (app / "app/src/main/res/drawable-nodpi").mkdir(parents=True, exist_ok=True)
 
-          if [ "$CONTENT_TYPE" = "html" ]; then
-            cp "build-input/$BUILD_ID/website.html" \
-              app/src/main/assets/index.html
-
-            if [ -d "build-input/$BUILD_ID/images" ]; then
-              cp -a "build-input/$BUILD_ID/images/." \
-                app/src/main/assets/images/
-            fi
-          fi
-
-          cat > settings.gradle <<'EOF'
+          (app / "settings.gradle").write_text("""
           pluginManagement {
               repositories {
                   google()
@@ -175,7 +300,6 @@ jobs:
                   gradlePluginPortal()
               }
           }
-
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
@@ -183,449 +307,181 @@ jobs:
                   mavenCentral()
               }
           }
-
-          rootProject.name = "HTMLToolPro"
+          rootProject.name = "GeneratedApp"
           include(":app")
-          EOF
+          """)
 
-          cat > build.gradle <<'EOF'
+          (app / "build.gradle").write_text("""
           plugins {
               id 'com.android.application' version '8.7.3' apply false
           }
-          EOF
+          """)
 
-          cat > app/build.gradle <<EOF
-          plugins {
+          (app / "app/build.gradle").write_text(f"""
+          plugins {{
               id 'com.android.application'
-          }
+          }}
 
-          android {
-              namespace "$PACKAGE_NAME"
+          android {{
+              namespace '{package}'
               compileSdk 35
 
-              defaultConfig {
-                  applicationId "$PACKAGE_NAME"
+              defaultConfig {{
+                  applicationId '{package}'
                   minSdk 23
                   targetSdk 35
                   versionCode 1
-                  versionName "$VERSION_NAME"
-              }
-          }
-          EOF
+                  versionName '{version}'
+              }}
+          }}
+          """)
 
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          icon_dir = Path(f"build-input/{os.environ['BUILD_ID']}/icon")
+          icon_files = list(icon_dir.glob("icon.*")) if icon_dir.exists() else []
+          if icon_files:
+              try:
+                  from PIL import Image
+              except ImportError:
+                  os.system("python3 -m pip install Pillow")
+                  from PIL import Image
+              image = Image.open(icon_files[0]).convert("RGBA")
+              image.save(app / "app/src/main/res/drawable-nodpi/app_icon.png")
 
+          icon_attribute = 'android:icon="@drawable/app_icon"' if icon_files else ""
+
+          filters = ""
+          if app_type == "html_viewer":
+              filters = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:mimeType="text/html" />
+                  </intent-filter>
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <data android:mimeType="application/xhtml+xml" />
+                  </intent-filter>
+              """
+          elif app_type == "media_player":
+              filters = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <data android:mimeType="video/*" />
+                  </intent-filter>
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <data android:mimeType="audio/*" />
+                  </intent-filter>
+              """
+
+          manifest = f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
-
               <application
-                  android:allowBackup="false"
-                  android:label="@string/app_name"
-                  android:icon="@mipmap/ic_launcher"
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:usesCleartextTraffic="true">
-
+                  android:label="{app_name}"
+                  {icon_attribute}
+                  android:usesCleartextTraffic="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
                   <activity
                       android:name=".MainActivity"
-                      android:configChanges="orientation|screenSize|keyboardHidden"
-                      android:screenOrientation="unspecified"
-                      android:exported="true">
-
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
-
+                      {filters}
                   </activity>
               </application>
           </manifest>
-          EOF
-
-          # Add Open with filters only for the selected app type.
-          APP_TYPE="$APP_TYPE" python3 - <<'PY'
-          import os
-          from pathlib import Path
-
-          path = Path("app/src/main/AndroidManifest.xml")
-          xml = path.read_text(encoding="utf-8")
-          app_type = os.environ.get("APP_TYPE", "normal")
-
-          filters = ""
-
-          if app_type == "html_viewer":
-              filters = """
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW" />
-                          <category android:name="android.intent.category.DEFAULT" />
-                          <category android:name="android.intent.category.BROWSABLE" />
-                          <data android:mimeType="text/html" />
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW" />
-                          <category android:name="android.intent.category.DEFAULT" />
-                          <category android:name="android.intent.category.BROWSABLE" />
-                          <data android:mimeType="application/xhtml+xml" />
-                      </intent-filter>
-              """
-
-          elif app_type == "media_player":
-              filters = """
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW" />
-                          <category android:name="android.intent.category.DEFAULT" />
-                          <category android:name="android.intent.category.BROWSABLE" />
-                          <data android:mimeType="video/*" />
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW" />
-                          <category android:name="android.intent.category.DEFAULT" />
-                          <category android:name="android.intent.category.BROWSABLE" />
-                          <data android:mimeType="audio/*" />
-                      </intent-filter>
-              """
-
-          if filters:
-              marker = "                  </activity>"
-              if marker not in xml:
-                  raise SystemExit("Manifest activity closing tag not found")
-              xml = xml.replace(marker, filters + "\n" + marker, 1)
-
-          path.write_text(xml, encoding="utf-8")
-          print("Manifest configured for:", app_type)
-          PY
-
-          APP_NAME="$APP_NAME" WEBSITE_URL="$WEBSITE_URL" python3 - <<'PY'
-          import os
-          import html
-          from pathlib import Path
-
-          name = html.escape(os.environ["APP_NAME"], quote=False)
-          url = html.escape(os.environ.get("WEBSITE_URL", "").strip(), quote=False)
-
-          xml = f"""<?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">{name}</string>
-              <string name="website_url">{url}</string>
-          </resources>
           """
+          (app / "app/src/main/AndroidManifest.xml").write_text(manifest)
 
-          Path("app/src/main/res/values/strings.xml").write_text(
-              xml, encoding="utf-8"
-          )
-          PY
+          if content_type in ("html", "website_zip"):
+              import shutil
+              source = Path("prepared-website")
+              destination = app / "app/src/main/assets"
+              shutil.copytree(source, destination, dirs_exist_ok=True)
 
-          cat > "app/src/main/java/$PACKAGE_PATH/MainActivity.java" <<'EOF'
-          package PLACEHOLDER;
+          (app / "app/src/main/java" / package_path / "MainActivity.java").write_text(r'''
+          package PACKAGE_PLACEHOLDER;
 
           import android.app.Activity;
-          import android.app.AlertDialog;
-          import android.app.DownloadManager;
-          import android.content.ContentValues;
-          import android.content.Intent;
-          import android.content.pm.ActivityInfo;
-          import android.content.res.Configuration;
-          import android.net.Uri;
-          import android.os.Build;
           import android.os.Bundle;
-          import android.os.Environment;
-          import android.provider.MediaStore;
-          import android.view.View;
-          import android.view.WindowManager;
-          import android.webkit.*;
-          import android.widget.FrameLayout;
-          import android.widget.MediaController;
-          import android.widget.TextView;
+          import android.net.Uri;
+          import android.content.Intent;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebChromeClient;
           import android.widget.VideoView;
+          import android.widget.MediaController;
+          import android.view.ViewGroup;
+          import android.view.View;
+          import android.widget.FrameLayout;
           import android.widget.Toast;
-
-          import java.io.File;
-          import java.io.FileOutputStream;
           import java.io.InputStream;
           import java.io.ByteArrayOutputStream;
-          import java.io.OutputStream;
-          import java.nio.charset.StandardCharsets;
 
           public class MainActivity extends Activity {
-
               private WebView web;
-              private FrameLayout root;
-              private FrameLayout fullscreen;
-              private FrameLayout mediaRoot;
-              private VideoView mediaView;
-              private TextView mediaTitle;
-              private MediaController mediaController;
-
-              private View customView;
-              private WebChromeClient.CustomViewCallback customCallback;
-              private ValueCallback<Uri[]> fileCallback;
-
-              private static final int FILE_REQUEST = 1001;
-
-              private int previousOrientation =
-                  ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
-
-              private boolean orientationChanged = false;
-
+              private VideoView video;
               private static final String APP_TYPE = "APP_TYPE_PLACEHOLDER";
+              private static final String CONTENT_TYPE = "CONTENT_TYPE_PLACEHOLDER";
+              private static final String WEBSITE_URL = "WEBSITE_URL_PLACEHOLDER";
 
               @Override
-              protected void onCreate(Bundle state) {
+              public void onCreate(Bundle state) {
                   super.onCreate(state);
-
-                  root = new FrameLayout(this);
-                  web = new WebView(this);
-                  fullscreen = new FrameLayout(this);
-
-                  mediaRoot = new FrameLayout(this);
-                  mediaView = new VideoView(this);
-                  mediaTitle = new TextView(this);
-
-                  mediaTitle.setText("Media Player");
-                  mediaTitle.setTextSize(18);
-                  mediaTitle.setPadding(20, 20, 20, 20);
-
-                  mediaRoot.setBackgroundColor(0xFF111111);
-                  mediaTitle.setTextColor(0xFFFFFFFF);
-
-                  FrameLayout.LayoutParams titleParams =
-                      new FrameLayout.LayoutParams(-1, -2);
-
-                  mediaRoot.addView(mediaTitle, titleParams);
-
-                  FrameLayout.LayoutParams videoParams =
-                      new FrameLayout.LayoutParams(-1, -1);
-
-                  videoParams.topMargin = 70;
-                  mediaRoot.addView(mediaView, videoParams);
-
-                  root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-                  root.addView(mediaRoot, new FrameLayout.LayoutParams(-1, -1));
-                  root.addView(fullscreen, new FrameLayout.LayoutParams(-1, -1));
-
-                  mediaRoot.setVisibility(View.GONE);
-                  fullscreen.setVisibility(View.GONE);
-
-                  setContentView(root);
-
-                  WebSettings s = web.getSettings();
-
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setDatabaseEnabled(true);
-                  s.setAllowFileAccess(true);
-                  s.setAllowContentAccess(true);
-                  s.setLoadsImagesAutomatically(true);
-                  s.setJavaScriptCanOpenWindowsAutomatically(true);
-                  s.setSupportMultipleWindows(true);
-                  s.setSupportZoom(true);
-                  s.setBuiltInZoomControls(true);
-                  s.setDisplayZoomControls(false);
-                  s.setUseWideViewPort(true);
-                  s.setLoadWithOverviewMode(true);
-                  s.setDefaultTextEncodingName("UTF-8");
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  s.setMixedContentMode(
-                      WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                  );
-
-                  CookieManager.getInstance().setAcceptCookie(true);
-                  CookieManager.getInstance().setAcceptFileSchemeCookies(true);
-
-                  web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-
-                  web.setWebViewClient(new WebViewClient() {
-
-                      @Override
-                      public boolean shouldOverrideUrlLoading(
-                          WebView view, WebResourceRequest request) {
-                          return false;
-                      }
-
-                      @Override
-                      public boolean shouldOverrideUrlLoading(
-                          WebView view, String url) {
-                          return false;
-                      }
-                  });
-
-                  web.setWebChromeClient(new WebChromeClient() {
-
-                      @Override
-                      public void onShowCustomView(
-                          View view, CustomViewCallback callback) {
-
-                          if (customView != null) {
-                              callback.onCustomViewHidden();
-                              return;
-                          }
-
-                          customView = view;
-                          customCallback = callback;
-
-                          int currentOrientation =
-                              getResources().getConfiguration().orientation;
-
-                          if (currentOrientation ==
-                              Configuration.ORIENTATION_LANDSCAPE) {
-                              previousOrientation =
-                                  ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
-                          } else {
-                              previousOrientation =
-                                  ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
-                          }
-
-                          orientationChanged = true;
-
-                          setRequestedOrientation(
-                              ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                          );
-
-                          web.setVisibility(View.GONE);
-                          fullscreen.setVisibility(View.VISIBLE);
-
-                          fullscreen.addView(
-                              customView,
-                              new FrameLayout.LayoutParams(-1, -1)
-                          );
-
-                          getWindow().setFlags(
-                              WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                              WindowManager.LayoutParams.FLAG_FULLSCREEN
-                          );
-                      }
-
-                      @Override
-                      public void onHideCustomView() {
-                          hideFullscreen();
-                      }
-
-                      @Override
-                      public boolean onCreateWindow(
-                          WebView view, boolean dialog, boolean gesture,
-                          android.os.Message resultMsg) {
-
-                          WebView popup = new WebView(MainActivity.this);
-                          popup.getSettings().setJavaScriptEnabled(true);
-
-                          popup.setWebViewClient(new WebViewClient() {
-                              @Override
-                              public boolean shouldOverrideUrlLoading(
-                                  WebView v, WebResourceRequest request) {
-                                  web.loadUrl(request.getUrl().toString());
-                                  return true;
-                              }
-                          });
-
-                          WebView.WebViewTransport transport =
-                              (WebView.WebViewTransport) resultMsg.obj;
-
-                          transport.setWebView(popup);
-                          resultMsg.sendToTarget();
-
-                          return true;
-                      }
-
-                      @Override
-                      public boolean onShowFileChooser(
-                          WebView view, ValueCallback<Uri[]> callback,
-                          FileChooserParams params) {
-
-                          if (fileCallback != null) {
-                              fileCallback.onReceiveValue(null);
-                          }
-
-                          fileCallback = callback;
-
-                          try {
-                              startActivityForResult(
-                                  params.createIntent(), FILE_REQUEST
-                              );
-                              return true;
-                          } catch (Exception e) {
-                              fileCallback = null;
-                              callback.onReceiveValue(null);
-                              return false;
-                          }
-                      }
-
-                      @Override
-                      public boolean onJsAlert(
-                          WebView view, String url, String message,
-                          JsResult result) {
-
-                          new AlertDialog.Builder(MainActivity.this)
-                              .setMessage(message)
-                              .setPositiveButton("OK",
-                                  (d, w) -> result.confirm())
-                              .setOnCancelListener(d -> result.cancel())
-                              .show();
-
-                          return true;
-                      }
-
-                      @Override
-                      public boolean onJsConfirm(
-                          WebView view, String url, String message,
-                          JsResult result) {
-
-                          new AlertDialog.Builder(MainActivity.this)
-                              .setMessage(message)
-                              .setPositiveButton("OK",
-                                  (d, w) -> result.confirm())
-                              .setNegativeButton("Cancel",
-                                  (d, w) -> result.cancel())
-                              .show();
-
-                          return true;
-                      }
-                  });
-
-                  web.setDownloadListener((url, agent, disposition, mime, length) ->
-                      download(url, agent, disposition, mime)
-                  );
-
-                  mediaController = new MediaController(this);
-                  mediaView.setMediaController(mediaController);
-                  mediaController.setAnchorView(mediaView);
-
-                  if (state != null) {
-                      web.restoreState(state);
-                  } else {
-                      String websiteUrl = getString(R.string.website_url).trim();
-
-                      if (!websiteUrl.isEmpty()) {
-                          web.loadUrl(websiteUrl);
-                      } else {
-                          web.loadUrl("file:///android_asset/index.html");
-                      }
-                  }
-
-                  handleIncomingIntent(getIntent());
+                  handleIntent(getIntent());
               }
 
-              private void handleIncomingIntent(Intent intent) {
-                  if (intent == null ||
-                      !Intent.ACTION_VIEW.equals(intent.getAction())) {
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  handleIntent(intent);
+              }
+
+              private void handleIntent(Intent intent) {
+                  Uri uri = intent != null ? intent.getData() : null;
+
+                  if ("media_player".equals(APP_TYPE) && uri != null) {
+                      openMedia(uri);
                       return;
                   }
 
-                  Uri uri = intent.getData();
-
-                  if (uri == null) return;
-
-                  if ("html_viewer".equals(APP_TYPE)) {
+                  if ("html_viewer".equals(APP_TYPE) && uri != null) {
                       openHtmlFile(uri);
-                  } else if ("media_player".equals(APP_TYPE)) {
-                      openMediaFile(uri);
+                      return;
+                  }
+
+                  openWebsite();
+              }
+
+              private void openMedia(Uri uri) {
+                  try {
+                      video = new VideoView(this);
+                      MediaController controller = new MediaController(this);
+                      controller.setAnchorView(video);
+                      video.setMediaController(controller);
+                      video.setVideoURI(uri);
+                      setContentView(video);
+                      video.setOnPreparedListener(mp -> video.start());
+                      video.setOnErrorListener((mp, what, extra) -> {
+                          Toast.makeText(this, "This media format is not supported.", Toast.LENGTH_LONG).show();
+                          return true;
+                      });
+                  } catch (Exception e) {
+                      Toast.makeText(this, "Unable to open this media file.", Toast.LENGTH_LONG).show();
                   }
               }
 
               private void openHtmlFile(Uri uri) {
                   try {
                       InputStream input = getContentResolver().openInputStream(uri);
-
                       if (input == null) throw new Exception("Cannot open file");
 
                       ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -635,392 +491,98 @@ jobs:
 
                       while ((count = input.read(buffer)) != -1) {
                           total += count;
-
                           if (total > 5 * 1024 * 1024) {
-                              input.close();
                               throw new Exception("HTML file is too large");
                           }
-
                           output.write(buffer, 0, count);
                       }
-
                       input.close();
 
                       String html = output.toString("UTF-8");
-
-                      mediaRoot.setVisibility(View.GONE);
-                      web.setVisibility(View.VISIBLE);
-
-                      web.loadDataWithBaseURL(
-                          uri.toString(),
-                          html,
-                          "text/html",
-                          "UTF-8",
-                          null
-                      );
-
+                      web = new WebView(this);
+                      web.getSettings().setJavaScriptEnabled(true);
+                      web.getSettings().setDomStorageEnabled(true);
+                      web.setWebViewClient(new WebViewClient());
+                      setContentView(web);
+                      web.loadDataWithBaseURL(uri.toString(), html, "text/html", "UTF-8", null);
                   } catch (Exception e) {
-                      Toast.makeText(
-                          this,
-                          "HTML file could not be opened",
-                          Toast.LENGTH_LONG
-                      ).show();
+                      Toast.makeText(this, "Unable to open this HTML file.", Toast.LENGTH_LONG).show();
                   }
               }
 
-              private void openMediaFile(Uri uri) {
-                  try {
-                      web.setVisibility(View.GONE);
-                      mediaRoot.setVisibility(View.VISIBLE);
+              private void openWebsite() {
+                  web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.getSettings().setDomStorageEnabled(true);
+                  web.getSettings().setAllowFileAccess(true);
+                  web.getSettings().setAllowContentAccess(true);
+                  web.setWebViewClient(new WebViewClient());
+                  web.setWebChromeClient(new WebChromeClient());
+                  setContentView(web);
 
-                      String type = getContentResolver().getType(uri);
-
-                      if (type != null && type.startsWith("audio/")) {
-                          mediaTitle.setText("Now playing audio");
-                      } else {
-                          mediaTitle.setText("Now playing video");
-                      }
-
-                      mediaView.setVideoURI(uri);
-                      mediaView.setOnPreparedListener(player -> {
-                          mediaController.setAnchorView(mediaView);
-                          mediaController.show();
-                          mediaView.start();
-                      });
-
-                      mediaView.setOnErrorListener((player, what, extra) -> {
-                          Toast.makeText(
-                              this,
-                              "This media file could not be played",
-                              Toast.LENGTH_LONG
-                          ).show();
-                          return true;
-                      });
-
-                  } catch (Exception e) {
-                      Toast.makeText(
-                          this,
-                          "Media file could not be opened",
-                          Toast.LENGTH_LONG
-                      ).show();
-                  }
-              }
-
-              @Override
-              protected void onNewIntent(Intent intent) {
-                  super.onNewIntent(intent);
-                  setIntent(intent);
-                  handleIncomingIntent(intent);
-              }
-
-              private void hideFullscreen() {
-                  if (customView == null) return;
-
-                  fullscreen.removeView(customView);
-                  customView = null;
-
-                  fullscreen.setVisibility(View.GONE);
-                  web.setVisibility(View.VISIBLE);
-
-                  getWindow().clearFlags(
-                      WindowManager.LayoutParams.FLAG_FULLSCREEN
-                  );
-
-                  if (customCallback != null) {
-                      customCallback.onCustomViewHidden();
-                      customCallback = null;
-                  }
-
-                  if (orientationChanged) {
-                      setRequestedOrientation(previousOrientation);
-                      orientationChanged = false;
-                  }
-              }
-
-              private void download(
-                  String url, String agent, String disposition, String mime) {
-
-                  try {
-                      if (url.startsWith("data:")) {
-                          saveDataUrl(url, mime);
-                          return;
-                      }
-
-                      if (!url.startsWith("http://") &&
-                          !url.startsWith("https://")) {
-                          Toast.makeText(this, "Unsupported download",
-                              Toast.LENGTH_SHORT).show();
-                          return;
-                      }
-
-                      DownloadManager.Request request =
-                          new DownloadManager.Request(Uri.parse(url));
-
-                      request.setNotificationVisibility(
-                          DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                      );
-
-                      request.setTitle("Downloading file");
-                      request.setDescription("HTML TOOL PRO");
-
-                      String cookie = CookieManager.getInstance().getCookie(url);
-
-                      if (cookie != null) {
-                          request.addRequestHeader("Cookie", cookie);
-                      }
-
-                      if (agent != null) {
-                          request.addRequestHeader("User-Agent", agent);
-                      }
-
-                      String name = URLUtil.guessFileName(
-                          url, disposition, mime
-                      );
-
-                      request.setDestinationInExternalPublicDir(
-                          Environment.DIRECTORY_DOWNLOADS, name
-                      );
-
-                      DownloadManager manager =
-                          (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-
-                      if (manager == null) throw new Exception();
-
-                      manager.enqueue(request);
-
-                      Toast.makeText(this, "Download started",
-                          Toast.LENGTH_SHORT).show();
-
-                  } catch (Exception e) {
-                      Toast.makeText(this, "Download failed",
-                          Toast.LENGTH_LONG).show();
-                  }
-              }
-
-              private void saveDataUrl(String url, String mime)
-                  throws Exception {
-
-                  int comma = url.indexOf(',');
-
-                  if (comma < 0) throw new Exception();
-
-                  String metadata = url.substring(0, comma);
-                  String data = url.substring(comma + 1);
-
-                  byte[] bytes = metadata.contains(";base64")
-                      ? android.util.Base64.decode(
-                          data, android.util.Base64.DEFAULT
-                        )
-                      : Uri.decode(data).getBytes("UTF-8");
-
-                  String type = mime == null || mime.isEmpty()
-                      ? "application/octet-stream" : mime;
-
-                  String ext = ".bin";
-
-                  if (type.equals("image/jpeg")) ext = ".jpg";
-                  else if (type.equals("image/png")) ext = ".png";
-                  else if (type.equals("image/webp")) ext = ".webp";
-                  else if (type.equals("image/gif")) ext = ".gif";
-                  else if (type.equals("text/plain")) ext = ".txt";
-                  else if (type.equals("application/pdf")) ext = ".pdf";
-
-                  String name = "HTMLTool-" +
-                      System.currentTimeMillis() + ext;
-
-                  OutputStream out;
-
-                  if (Build.VERSION.SDK_INT >= 29) {
-                      ContentValues values = new ContentValues();
-
-                      values.put(
-                          MediaStore.MediaColumns.DISPLAY_NAME, name
-                      );
-
-                      values.put(
-                          MediaStore.MediaColumns.MIME_TYPE, type
-                      );
-
-                      values.put(
-                          MediaStore.MediaColumns.RELATIVE_PATH,
-                          Environment.DIRECTORY_DOWNLOADS
-                      );
-
-                      Uri uri = getContentResolver().insert(
-                          MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
-                      );
-
-                      if (uri == null) throw new Exception();
-
-                      out = getContentResolver().openOutputStream(uri);
-
+                  if ("url".equals(CONTENT_TYPE)) {
+                      web.loadUrl(WEBSITE_URL);
                   } else {
-                      File folder = getExternalFilesDir(
-                          Environment.DIRECTORY_DOWNLOADS
-                      );
-
-                      if (folder == null) throw new Exception();
-
-                      out = new FileOutputStream(new File(folder, name));
-                  }
-
-                  if (out == null) throw new Exception();
-
-                  out.write(bytes);
-                  out.close();
-
-                  Toast.makeText(this, "File saved",
-                      Toast.LENGTH_SHORT).show();
-              }
-
-              @Override
-              protected void onActivityResult(
-                  int request, int result, Intent data) {
-
-                  super.onActivityResult(request, result, data);
-
-                  if (request == FILE_REQUEST && fileCallback != null) {
-                      Uri[] resultUris = null;
-
-                      if (result == RESULT_OK && data != null) {
-
-                          if (data.getClipData() != null) {
-                              int count = data.getClipData().getItemCount();
-                              resultUris = new Uri[count];
-
-                              for (int i = 0; i < count; i++) {
-                                  resultUris[i] =
-                                      data.getClipData().getItemAt(i).getUri();
-                              }
-
-                          } else if (data.getData() != null) {
-                              resultUris = new Uri[]{data.getData()};
-                          }
-                      }
-
-                      fileCallback.onReceiveValue(resultUris);
-                      fileCallback = null;
-                  }
-              }
-
-              @Override
-              protected void onSaveInstanceState(Bundle state) {
-                  super.onSaveInstanceState(state);
-
-                  if (web != null) {
-                      web.saveState(state);
+                      web.loadUrl("file:///android_asset/index.html");
                   }
               }
 
               @Override
               public void onBackPressed() {
-
-                  if (customView != null) {
-                      hideFullscreen();
-
-                  } else if (mediaRoot != null &&
-                      mediaRoot.getVisibility() == View.VISIBLE) {
-
-                      mediaView.stopPlayback();
-                      mediaRoot.setVisibility(View.GONE);
-                      web.setVisibility(View.VISIBLE);
-
-                  } else if (web != null && web.canGoBack()) {
+                  if (web != null && web.canGoBack()) {
                       web.goBack();
-
                   } else {
                       super.onBackPressed();
                   }
               }
-
-              @Override
-              protected void onDestroy() {
-
-                  if (fileCallback != null) {
-                      fileCallback.onReceiveValue(null);
-                      fileCallback = null;
-                  }
-
-                  if (mediaView != null) {
-                      mediaView.stopPlayback();
-                  }
-
-                  if (web != null) {
-                      web.destroy();
-                      web = null;
-                  }
-
-                  super.onDestroy();
-              }
           }
-          EOF
+          '''.replace("PACKAGE_PLACEHOLDER", package)
+             .replace("APP_TYPE_PLACEHOLDER", app_type)
+             .replace("CONTENT_TYPE_PLACEHOLDER", content_type)
+             .replace("WEBSITE_URL_PLACEHOLDER", website_url.replace("\\", "\\\\").replace('"', '\\"')))
 
-          sed -i "s/PLACEHOLDER/$PACKAGE_NAME/" \
-            "app/src/main/java/$PACKAGE_PATH/MainActivity.java"
-
-          sed -i "s/APP_TYPE_PLACEHOLDER/$APP_TYPE/" \
-            "app/src/main/java/$PACKAGE_PATH/MainActivity.java"
-
-      - name: Generate app icon
-        env:
-          BUILD_ID: ${{ inputs.build_id }}
-        run: |
-          set -e
-
-          python3 -m pip install Pillow
-
-          python3 - <<'PY'
-          import os
-          from PIL import Image, ImageDraw, ImageOps
-          from pathlib import Path
-
-          base = Path("app/src/main/res")
-          icon_dir = Path(f"build-input/{os.environ['BUILD_ID']}/icon")
-          files = list(icon_dir.glob("icon.*"))
-
-          if files:
-              img = Image.open(files[0]).convert("RGBA")
-              img = ImageOps.fit(img, (512, 512))
-          else:
-              img = Image.new("RGBA", (512, 512), "#12344d")
-              draw = ImageDraw.Draw(img)
-              draw.rounded_rectangle(
-                  (35, 35, 477, 477),
-                  radius=100,
-                  fill="#35d5e8"
-              )
-              draw.text(
-                  (115, 195),
-                  "</>",
-                  fill="#071827",
-                  stroke_width=2
-              )
-
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192
-          }
-
-          for folder, size in sizes.items():
-              path = base / folder
-              path.mkdir(parents=True, exist_ok=True)
-
-              img.resize(
-                  (size, size),
-                  Image.Resampling.LANCZOS
-              ).save(path / "ic_launcher.png")
+          print("Generated Android project")
           PY
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build generated Android app
+        if: inputs.content_type != 'android_project_zip'
+        run: |
+          set -e
+          gradle --no-daemon -p generated-app assembleDebug
 
-      - name: Upload APK artifact
+      - name: Build uploaded Android project
+        if: inputs.content_type == 'android_project_zip'
+        run: |
+          set -e
+          PROJECT_DIR="$(cat android-project-dir.txt)"
+          gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
+
+      - name: Collect APK
+        env:
+          CONTENT_TYPE: ${{ inputs.content_type }}
+        run: |
+          set -e
+          mkdir -p output
+
+          if [ "$CONTENT_TYPE" = "android_project_zip" ]; then
+            PROJECT_DIR="$(cat android-project-dir.txt)"
+            find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/debug/*.apk" -exec cp {} output/ \;
+          else
+            find generated-app -type f -path "*/build/outputs/apk/debug/*.apk" -exec cp {} output/ \;
+          fi
+
+          if ! ls output/*.apk >/dev/null 2>&1; then
+            echo "APK file was not generated"
+            exit 1
+          fi
+
+          cd output
+          zip -j "../HTML-TOOL-PRO-${{ inputs.build_id }}.zip" ./*.apk
+
+      - name: Upload APK package
         uses: actions/upload-artifact@v4
         with:
           name: HTML-TOOL-PRO-${{ inputs.build_id }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: HTML-TOOL-PRO-${{ inputs.build_id }}.zip
           if-no-files-found: error
           retention-days: 7
