@@ -1,5 +1,5 @@
 
-package com.lt.apkbuilder.app;
+package package com.lt.mediaplayer;
 
 import android.app.Activity;
 import android.app.DownloadManager;
