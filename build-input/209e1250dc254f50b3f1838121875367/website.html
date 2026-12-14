@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101525">
+<title>LT Media Player</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#101525;color:#fff;font-family:Arial,sans-serif}
+header{padding:25px 18px;background:#151e33;border-bottom:1px solid #2b3957}
+h1{margin:0;font-size:23px} header p{margin:7px 0 0;color:#aab7cf;font-size:13px}
+main{padding:22px 16px 30px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 22px}
+.choice{min-height:112px;border:1px solid #344563;border-radius:16px;background:#1b2945;color:white;font-size:17px;font-weight:bold;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.choice:active{background:#00bfe8;color:#071522}
+.symbol{font-size:30px}
+.hint{text-align:center;color:#aab7cf;font-size:14px;line-height:1.6;padding:14px 8px}
+#status{text-align:center;color:#00c9ee;font-size:14px;min-height:22px;margin:8px 0 16px;overflow-wrap:anywhere}
+.player{width:100%;margin-top:12px}
+video,audio{width:100%;display:block;border-radius:12px;background:#000}
+video{max-height:60vh}
+.video-tools{display:none;justify-content:flex-end;margin:8px 0}
+.video-tools button{border:1px solid #405273;border-radius:10px;background:#1b2945;color:#fff;padding:10px 16px;font-size:14px;font-weight:bold}
+body.video-landscape{background:#05080f}
+body.video-landscape header,
+body.video-landscape main>.choices,
+body.video-landscape main>#status,
+body.video-landscape main>.hint{display:none}
+body.video-landscape main{padding:0}
+body.video-landscape .player{margin:0}
+body.video-landscape video{width:100vw;height:100vh;max-height:none;object-fit:contain;border-radius:0}
+audio{margin-top:12px}
+input{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>LT Media Player</h1>
+  <p>वीडियो और MP3 सीधे चुनें और चलाएँ</p>
+</header>
+
+<main>
+  <div class="choices">
+    <button class="choice" id="videoButton" type="button">
+      <span class="symbol">▶</span><span>Videos</span>
+    </button>
+    <button class="choice" id="audioButton" type="button">
+      <span class="symbol">♫</span><span>MP3 Music</span>
+    </button>
+  </div>
+
+  <input id="videoPicker" type="file" accept="video/*">
+  <input id="audioPicker" type="file" accept="audio/*,.mp3">
+
+  <div id="status">वीडियो या MP3 चुनने के लिए ऊपर बटन दबाएँ।</div>
+
+  <div class="player">
+    <div class="video-tools" id="videoTools">
+      <button id="zoomButton" type="button">⛶ Zoom / Landscape</button>
+    </div>
+    <video id="videoPlayer" controls playsinline style="display:none"></video>
+    <audio id="audioPlayer" controls style="display:none"></audio>
+  </div>
+  <div class="hint" id="hint">फाइल चुनते ही प्लेयर अपने-आप चलाने की कोशिश करेगा।</div>
+</main>
+
+<script>
+(() => {
+  const videoPicker = document.getElementById('videoPicker');
+  const audioPicker = document.getElementById('audioPicker');
+  const videoPlayer = document.getElementById('videoPlayer');
+  const audioPlayer = document.getElementById('audioPlayer');
+  const status = document.getElementById('status');
+  const hint = document.getElementById('hint');
+  let activeUrl = null;
+  let orientationLocked = false;
+  let zoomMode = false;
+
+  async function enterVideoLandscape() {
+    zoomMode = true;
+    document.body.classList.add('video-landscape');
+
+    // Request fullscreen and landscape only after the user taps the Zoom button.
+    try {
+      if (!document.fullscreenElement && videoPlayer.requestFullscreen) {
+        await videoPlayer.requestFullscreen();
+      }
+    } catch (_) {}
+
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+        orientationLocked = true;
+      }
+    } catch (_) {
+      // Some Android WebViews require the native Activity to support orientation locking.
+    }
+    document.getElementById('zoomButton').textContent = '↙ Exit Zoom';
+  }
+
+  async function leaveVideoLandscape() {
+    zoomMode = false;
+    document.body.classList.remove('video-landscape');
+
+    try {
+      if (orientationLocked && screen.orientation && screen.orientation.unlock) {
+        screen.orientation.unlock();
+      }
+    } catch (_) {}
+    orientationLocked = false;
+
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch (_) {}
+    document.getElementById('zoomButton').textContent = '⛶ Zoom / Landscape';
+  }
+
+  document.getElementById('videoButton').addEventListener('click', () => {
+    status.textContent = 'वीडियो गैलरी खुल रही है…';
+    videoPicker.click();
+  });
+
+  document.getElementById('audioButton').addEventListener('click', () => {
+    status.textContent = 'MP3 / ऑडियो गैलरी खुल रही है…';
+    audioPicker.click();
+  });
+
+  function releaseOldFile() {
+    if (activeUrl) {
+      URL.revokeObjectURL(activeUrl);
+      activeUrl = null;
+    }
+    videoPlayer.pause();
+    audioPlayer.pause();
+    leaveVideoLandscape();
+    videoPlayer.removeAttribute('src');
+    audioPlayer.removeAttribute('src');
+    videoPlayer.load();
+    audioPlayer.load();
+    videoPlayer.style.display = 'none';
+    audioPlayer.style.display = 'none';
+    document.getElementById('videoTools').style.display = 'none';
+  }
+
+  document.getElementById('zoomButton').addEventListener('click', () => {
+    if (zoomMode) leaveVideoLandscape();
+    else enterVideoLandscape();
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && zoomMode) {
+      // If the user exits fullscreen using Android's Back gesture/button, restore portrait layout.
+      leaveVideoLandscape();
+    }
+  });
+
+  videoPicker.addEventListener('change', () => {
+    const file = videoPicker.files && videoPicker.files[0];
+    videoPicker.value = '';
+    if (!file) {
+      status.textContent = 'कोई वीडियो नहीं चुना गया।';
+      return;
+    }
+    releaseOldFile();
+    activeUrl = URL.createObjectURL(file);
+    videoPlayer.src = activeUrl;
+    videoPlayer.style.display = 'block';
+    document.getElementById('videoTools').style.display = 'flex';
+    hint.style.display = 'none';
+    status.textContent = 'वीडियो: ' + file.name;
+    videoPlayer.load();
+    const playPromise = videoPlayer.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        status.textContent = 'वीडियो तैयार है। चलाने के लिए प्लेयर का ▶ दबाएँ।';
+      });
+    }
+  });
+
+  audioPicker.addEventListener('change', () => {
+    const file = audioPicker.files && audioPicker.files[0];
+    audioPicker.value = '';
+    if (!file) {
+      status.textContent = 'कोई MP3 नहीं चुना गया।';
+      return;
+    }
+    releaseOldFile();
+    activeUrl = URL.createObjectURL(file);
+    audioPlayer.src = activeUrl;
+    audioPlayer.style.display = 'block';
+    hint.style.display = 'none';
+    status.textContent = 'MP3: ' + file.name;
+    audioPlayer.load();
+    const playPromise = audioPlayer.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        status.textContent = 'MP3 तैयार है। चलाने के लिए प्लेयर का ▶ दबाएँ।';
+      });
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (activeUrl) URL.revokeObjectURL(activeUrl);
+  });
+})();
+</script>
+</body>
+</html>
