@@ -1,4 +1,3 @@
-```yaml
 name: HTML TOOL PRO APK Builder
 
 run-name: Build APK ${{ inputs.build_id }}
@@ -564,4 +563,3 @@ jobs:
           make_latest: false
           overwrite_files: true
           fail_on_unmatched_files: true
-```
