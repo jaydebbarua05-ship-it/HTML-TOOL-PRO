@@ -14,7 +14,6 @@ on:
           - html
           - url
           - website_zip
-          - android_project_zip
 
       app_type:
         description: Android app type
@@ -55,6 +54,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -63,6 +63,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Validate inputs
         shell: bash
@@ -71,10 +73,7 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
-          [[ "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]] || {
-            echo "Invalid build ID"
-            exit 1
-          }
+          [[ "$BUILD_ID" =~ ^[a-fA-F0-9-]{1,64}$ ]] || exit 1
 
           [[ "$PACKAGE_NAME" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || {
             echo "Invalid package name"
@@ -82,7 +81,7 @@ jobs:
           }
 
           case "$CONTENT_TYPE" in
-            html|url|website_zip|android_project_zip) ;;
+            html|url|website_zip) ;;
             *) echo "Invalid content type"; exit 1 ;;
           esac
 
@@ -92,9 +91,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      
-      
-       - name: Set up Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: |
@@ -133,37 +130,17 @@ jobs:
           project = Path("android-project")
           assets = project / "app/src/main/assets"
 
-          if content_type == "android_project_zip":
-              archive = source / "android_project_zip.zip"
-              if not archive.exists():
-                  raise SystemExit("Android project ZIP not found")
-
-              with zipfile.ZipFile(archive) as z:
-                  for item in z.infolist():
-                      p = Path(item.filename)
-                      if p.is_absolute() or ".." in p.parts:
-                          raise SystemExit("Unsafe ZIP path")
-                  z.extractall("android-source")
-
-              roots = list(Path("android-source").glob("**/gradlew"))
-              if not roots:
-                  raise SystemExit("Android project ZIP must contain gradlew")
-              print("Android project uploaded. Custom project build is not enabled in this workflow.")
-              raise SystemExit("Please use HTML, URL or Website ZIP mode.")
-
-          project.mkdir(parents=True, exist_ok=True)
-          assets.mkdir(parents=True, exist_ok=True)
-
           if content_type == "html":
               html = source / "website.html"
-              if not html.exists():
+              if not html.is_file():
                   raise SystemExit("website.html not found")
+              assets.mkdir(parents=True, exist_ok=True)
               shutil.copy2(html, assets / "index.html")
 
           elif content_type == "website_zip":
               archive = source / "website_zip.zip"
-              if not archive.exists():
-                  raise SystemExit("Website ZIP not found")
+              if not archive.is_file():
+                  raise SystemExit("website_zip.zip not found")
 
               temp = Path("website-extracted")
               temp.mkdir(exist_ok=True)
@@ -175,12 +152,14 @@ jobs:
                           raise SystemExit("Unsafe ZIP path")
                   z.extractall(temp)
 
-              candidates = list(temp.rglob("index.html"))
+              candidates = sorted(temp.rglob("index.html"))
               if not candidates:
                   raise SystemExit("ZIP must contain index.html")
 
               index = candidates[0]
               root = index.parent
+              assets.mkdir(parents=True, exist_ok=True)
+
               for item in root.iterdir():
                   dest = assets / item.name
                   if item.is_dir():
@@ -189,29 +168,40 @@ jobs:
                       shutil.copy2(item, dest)
 
           elif content_type == "url":
-              if not website_url.startswith(("https://", "http://")):
-                  raise SystemExit("A valid website URL is required")
-              (assets / "start_url.txt").write_text(website_url, encoding="utf-8")
+              if not re.match(r"^https?://", website_url):
+                  raise SystemExit("Valid website URL required")
 
-          else:
-              raise SystemExit("Unsupported content type")
+              assets.mkdir(parents=True, exist_ok=True)
+              (assets / "start_url.txt").write_text(
+                  website_url, encoding="utf-8"
+              )
 
-          # Copy optional app icon
+          # Optional icon
           icon_dir = source / "icon"
           if icon_dir.exists():
               icons = list(icon_dir.glob("icon.*"))
               if icons:
-                  ext = icons[0].suffix.lower()
-                  if ext not in [".png", ".jpg", ".jpeg", ".webp"]:
+                  icon = icons[0]
+                  if icon.suffix.lower() not in (
+                      ".png", ".jpg", ".jpeg", ".webp"
+                  ):
                       raise SystemExit("Unsupported icon format")
+
                   res = project / "app/src/main/res/drawable-nodpi"
                   res.mkdir(parents=True, exist_ok=True)
-                  shutil.copy2(icons[0], res / ("app_icon" + ext))
+                  shutil.copy2(icon, res / ("app_icon" + icon.suffix.lower()))
 
-          # Copy optional images folder
+          # Optional website images
           image_dir = source / "images"
           if image_dir.exists():
-              shutil.copytree(image_dir, assets / "images", dirs_exist_ok=True)
+              shutil.copytree(
+                  image_dir,
+                  assets / "images",
+                  dirs_exist_ok=True
+              )
+
+          # Gradle settings
+          project.mkdir(parents=True, exist_ok=True)
 
           (project / "settings.gradle").write_text("""
           pluginManagement {
@@ -262,37 +252,50 @@ jobs:
               }
           }
           """.replace("PACKAGE_PLACEHOLDER", package_name)
-             .replace("VERSION_PLACEHOLDER", version.replace("'", "")), encoding="utf-8")
+             .replace("VERSION_PLACEHOLDER", version.replace("'", "")),
+             encoding="utf-8")
 
+          # Android Manifest
           manifest = app / "src/main/AndroidManifest.xml"
           manifest.parent.mkdir(parents=True, exist_ok=True)
 
-          icon_attr = ""
-          icon_files = list((app / "src/main/res/drawable-nodpi").glob("app_icon.*")) if (app / "src/main/res/drawable-nodpi").exists() else []
-          if icon_files:
-              icon_attr = 'android:icon="@drawable/app_icon"'
+          icon_files = list(
+              (app / "src/main/res/drawable-nodpi").glob("app_icon.*")
+          ) if (app / "src/main/res/drawable-nodpi").exists() else []
 
-          manifest.write_text(f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          icon_attr = 'android:icon="@drawable/app_icon"' if icon_files else ""
+
+          manifest.write_text(f"""
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+
               <application
                   android:label="{escape(app_name)}"
                   {icon_attr}
                   android:usesCleartextTraffic="true"
+                  android:hardwareAccelerated="true"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
                   <activity
                       android:name="{package_name}.MainActivity"
                       android:exported="true"
                       android:configChanges="orientation|screenSize|keyboardHidden">
+
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
+
                   </activity>
               </application>
-          </manifest>""", encoding="utf-8")
+          </manifest>
+          """, encoding="utf-8")
 
-          java_dir = app / ("src/main/java/" + package_name.replace(".", "/"))
+          # MainActivity
+          java_dir = app / (
+              "src/main/java/" + package_name.replace(".", "/")
+          )
           java_dir.mkdir(parents=True, exist_ok=True)
 
           (java_dir / "MainActivity.java").write_text(f"""
@@ -307,26 +310,34 @@ jobs:
           import java.io.InputStreamReader;
 
           public class MainActivity extends Activity {{
+
+              private WebView web;
+
               @Override
               protected void onCreate(Bundle savedInstanceState) {{
                   super.onCreate(savedInstanceState);
 
-                  WebView web = new WebView(this);
+                  web = new WebView(this);
                   setContentView(web);
 
                   web.getSettings().setJavaScriptEnabled(true);
                   web.getSettings().setDomStorageEnabled(true);
                   web.getSettings().setAllowFileAccess(true);
                   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+
                   web.setWebViewClient(new WebViewClient());
                   web.setWebChromeClient(new WebChromeClient());
 
                   try {{
                       BufferedReader reader = new BufferedReader(
-                          new InputStreamReader(getAssets().open("start_url.txt"))
+                          new InputStreamReader(
+                              getAssets().open("start_url.txt")
+                          )
                       );
+
                       String url = reader.readLine();
                       reader.close();
+
                       if (url != null && !url.trim().isEmpty()) {{
                           web.loadUrl(url.trim());
                           return;
@@ -338,8 +349,11 @@ jobs:
 
               @Override
               public void onBackPressed() {{
-                  WebView web = (WebView) findViewById(android.R.id.content).getRootView();
-                  super.onBackPressed();
+                  if (web != null && web.canGoBack()) {{
+                      web.goBack();
+                  }} else {{
+                      super.onBackPressed();
+                  }}
               }}
           }}
           """, encoding="utf-8")
@@ -356,8 +370,12 @@ jobs:
           BUILD_ID: ${{ inputs.build_id }}
         run: |
           mkdir -p output
-          cp android-project/app/build/outputs/apk/debug/app-debug.apk output/HTML-TOOL-PRO.apk
+
+          cp android-project/app/build/outputs/apk/debug/app-debug.apk \
+            output/HTML-TOOL-PRO.apk
+
           cd output
+
           zip -q "HTML-TOOL-PRO-${BUILD_ID}.zip" HTML-TOOL-PRO.apk
 
       - name: Upload APK artifact
