@@ -1,4 +1,3 @@
-
 package com.lt.mediaplayer;
 
 import android.app.Activity;
@@ -7,7 +6,6 @@ import android.content.Context;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -48,6 +46,12 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> uploadCallback;
 
     private static final int FILE_REQUEST = 1001;
+
+    private int previousRequestedOrientation =
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+
+    private int previousSystemUiVisibility =
+        View.SYSTEM_UI_FLAG_VISIBLE;
 
     private static final String WEBSITE_URL =
         "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
@@ -255,8 +259,19 @@ public class MainActivity extends Activity {
                     return;
                 }
 
+                previousRequestedOrientation =
+                    getRequestedOrientation();
+
+                previousSystemUiVisibility =
+                    getWindow().getDecorView()
+                        .getSystemUiVisibility();
+
                 customView = view;
                 customViewCallback = callback;
+
+                setRequestedOrientation(
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                );
 
                 webView.setVisibility(View.GONE);
                 fullscreenContainer.setVisibility(View.VISIBLE);
@@ -269,16 +284,11 @@ public class MainActivity extends Activity {
                     )
                 );
 
-                getWindow().setFlags(
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                getWindow().addFlags(
                     WindowManager.LayoutParams.FLAG_FULLSCREEN
                 );
 
-                getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                );
+                applyImmersiveMode();
             }
 
             @Override
@@ -288,9 +298,9 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                runOnUiThread(() -> request.grant(
-                    request.getResources()
-                ));
+                runOnUiThread(() ->
+                    request.grant(request.getResources())
+                );
             }
         });
 
@@ -377,6 +387,28 @@ public class MainActivity extends Activity {
         }
 
         handleMediaIntent(getIntent());
+    }
+
+    // Fullscreen immersive mode
+    private void applyImmersiveMode() {
+
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        );
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+
+        if (hasFocus && customView != null) {
+            applyImmersiveMode();
+        }
     }
 
     private void setupMediaPlayer() {
@@ -487,17 +519,17 @@ public class MainActivity extends Activity {
         );
 
         getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_VISIBLE
+            previousSystemUiVisibility
+        );
+
+        setRequestedOrientation(
+            previousRequestedOrientation
         );
 
         if (customViewCallback != null) {
             customViewCallback.onCustomViewHidden();
             customViewCallback = null;
         }
-
-        setRequestedOrientation(
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        );
     }
 
     private boolean handleNavigation(String url) {
@@ -508,13 +540,11 @@ public class MainActivity extends Activity {
             String scheme = uri.getScheme();
             String host = uri.getHost();
 
-            // Allow packaged offline HTML files.
             if ("file".equalsIgnoreCase(scheme) &&
                 url.startsWith("file:///android_asset/")) {
                 return false;
             }
 
-            // Allow the trusted website.
             if ("https".equalsIgnoreCase(scheme) &&
                 TRUSTED_HOST.equalsIgnoreCase(host)) {
                 return false;
