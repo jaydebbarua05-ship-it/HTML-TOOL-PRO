@@ -18,6 +18,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.MotionEvent;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.VideoView;
 import android.widget.MediaController;
@@ -34,7 +37,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private FrameLayout rootLayout;
-    private FullscreenTouchLayout fullscreenContainer;
+    private FrameLayout fullscreenContainer;
 
     private FrameLayout mediaContainer;
     private VideoView mediaView;
@@ -49,58 +52,28 @@ public class MainActivity extends Activity {
     private static final int FILE_REQUEST = 1001;
 
     private int previousRequestedOrientation =
-        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
 
     private int previousSystemUiVisibility =
-        View.SYSTEM_UI_FLAG_VISIBLE;
+            View.SYSTEM_UI_FLAG_VISIBLE;
 
+    private boolean previousFullscreenFlag = false;
     private boolean navigationBarsVisible = false;
 
+    private float touchDownX;
+    private float touchDownY;
+    private boolean fullscreenTouchStarted = false;
+
+    private final int touchSlop;
+
     private static final String WEBSITE_URL =
-        "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
+            "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
 
     private static final String TRUSTED_HOST =
-        "jaydebbarua05-ship-it.github.io";
+            "jaydebbarua05-ship-it.github.io";
 
-    /*
-     * Fullscreen touch container.
-     * Video ke original touch controls ko block kiye bina
-     * screen tap detect karta hai.
-     */
-    private class FullscreenTouchLayout extends FrameLayout {
-
-        private float downX;
-        private float downY;
-
-        public FullscreenTouchLayout(Context context) {
-            super(context);
-        }
-
-        @Override
-        public boolean dispatchTouchEvent(MotionEvent event) {
-
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                downX = event.getX();
-                downY = event.getY();
-            }
-
-            boolean handled = super.dispatchTouchEvent(event);
-
-            if (event.getAction() == MotionEvent.ACTION_UP) {
-
-                float dx = Math.abs(event.getX() - downX);
-                float dy = Math.abs(event.getY() - downY);
-
-                float limit =
-                    30 * getResources().getDisplayMetrics().density;
-
-                if (dx < limit && dy < limit && customView != null) {
-                    toggleNavigationBars();
-                }
-            }
-
-            return handled;
-        }
+    public MainActivity() {
+        touchSlop = 24;
     }
 
     @Override
@@ -108,14 +81,14 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         getWindow().setFlags(
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         );
 
         rootLayout = new FrameLayout(this);
 
         webView = new WebView(this);
-        fullscreenContainer = new FullscreenTouchLayout(this);
+        fullscreenContainer = new FrameLayout(this);
 
         mediaContainer = new FrameLayout(this);
         mediaContainer.setBackgroundColor(Color.BLACK);
@@ -127,104 +100,133 @@ public class MainActivity extends Activity {
         mediaTitle.setTextColor(Color.WHITE);
         mediaTitle.setTextSize(18);
         mediaTitle.setGravity(Gravity.CENTER);
-        mediaTitle.setText("LT Media Player");
+        mediaTitle.setText("LB MEDIA PLAYER");
         mediaTitle.setBackgroundColor(Color.BLACK);
 
-        FrameLayout.LayoutParams titleParams =
-            new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
-            );
-
         mediaContainer.addView(
-            mediaView,
-            new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+                mediaView,
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                )
         );
+
+        FrameLayout.LayoutParams titleParams =
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP
+                );
 
         mediaContainer.addView(mediaTitle, titleParams);
 
         rootLayout.addView(
-            webView,
-            new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+                webView,
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                )
         );
 
         rootLayout.addView(
-            mediaContainer,
-            new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+                mediaContainer,
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                )
         );
 
         rootLayout.addView(
-            fullscreenContainer,
-            new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+                fullscreenContainer,
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                )
         );
 
         fullscreenContainer.setVisibility(View.GONE);
+
         setContentView(rootLayout);
 
         setupMediaPlayer();
+        setupWebView();
+
+        try {
+            getAssets().open("index.html").close();
+            webView.loadUrl("file:///android_asset/index.html");
+        } catch (Exception e) {
+            webView.loadUrl(WEBSITE_URL);
+        }
+
+        handleMediaIntent(getIntent());
+    }
+
+    private void setupWebView() {
 
         WebSettings settings = webView.getSettings();
 
+        // Chromium WebView settings
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
+
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(false);
+
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadsImagesAutomatically(true);
-        settings.setDatabaseEnabled(true);
+
         settings.setDefaultTextEncodingName("UTF-8");
+
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             settings.setMixedContentMode(
-                WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             );
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            settings.setSafeBrowsingEnabled(true);
+        }
+
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+
         webView.addJavascriptInterface(
-            new AndroidDownloader(),
-            "AndroidDownloader"
+                new AndroidDownloader(),
+                "AndroidDownloader"
         );
 
         webView.setWebViewClient(new WebViewClient() {
 
             @Override
             public boolean shouldOverrideUrlLoading(
-                WebView view,
-                WebResourceRequest request) {
+                    WebView view,
+                    WebResourceRequest request) {
 
                 return handleNavigation(
-                    request.getUrl().toString()
+                        request.getUrl().toString()
                 );
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(
-                WebView view,
-                String url) {
+                    WebView view,
+                    String url) {
 
                 return handleNavigation(url);
             }
 
             @Override
             public void onReceivedError(
-                WebView view,
-                WebResourceRequest request,
-                WebResourceError error) {
+                    WebView view,
+                    WebResourceRequest request,
+                    WebResourceError error) {
 
                 super.onReceivedError(view, request, error);
 
@@ -238,9 +240,9 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onShowFileChooser(
-                WebView view,
-                ValueCallback<Uri[]> callback,
-                FileChooserParams params) {
+                    WebView view,
+                    ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
 
                 if (uploadCallback != null) {
                     uploadCallback.onReceiveValue(null);
@@ -252,8 +254,8 @@ public class MainActivity extends Activity {
                     Intent intent = params.createIntent();
 
                     startActivityForResult(
-                        intent,
-                        FILE_REQUEST
+                            intent,
+                            FILE_REQUEST
                     );
 
                     return true;
@@ -262,22 +264,23 @@ public class MainActivity extends Activity {
 
                     try {
                         Intent intent = new Intent(
-                            Intent.ACTION_OPEN_DOCUMENT
+                                Intent.ACTION_OPEN_DOCUMENT
                         );
 
                         intent.addCategory(
-                            Intent.CATEGORY_OPENABLE
+                                Intent.CATEGORY_OPENABLE
                         );
 
                         intent.setType("*/*");
+
                         intent.putExtra(
-                            Intent.EXTRA_ALLOW_MULTIPLE,
-                            true
+                                Intent.EXTRA_ALLOW_MULTIPLE,
+                                true
                         );
 
                         startActivityForResult(
-                            intent,
-                            FILE_REQUEST
+                                intent,
+                                FILE_REQUEST
                         );
 
                         return true;
@@ -293,10 +296,11 @@ public class MainActivity extends Activity {
                 }
             }
 
+            // Native HTML video fullscreen
             @Override
             public void onShowCustomView(
-                View view,
-                CustomViewCallback callback) {
+                    View view,
+                    CustomViewCallback callback) {
 
                 if (customView != null) {
                     callback.onCustomViewHidden();
@@ -304,36 +308,43 @@ public class MainActivity extends Activity {
                 }
 
                 previousRequestedOrientation =
-                    getRequestedOrientation();
+                        getRequestedOrientation();
 
                 previousSystemUiVisibility =
-                    getWindow().getDecorView()
-                        .getSystemUiVisibility();
+                        getWindow().getDecorView()
+                                .getSystemUiVisibility();
+
+                previousFullscreenFlag =
+                        (getWindow().getAttributes().flags
+                                & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0;
 
                 customView = view;
                 customViewCallback = callback;
+
                 navigationBarsVisible = false;
 
                 setRequestedOrientation(
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 );
 
                 webView.setVisibility(View.GONE);
+
+                fullscreenContainer.removeAllViews();
                 fullscreenContainer.setVisibility(View.VISIBLE);
 
                 fullscreenContainer.addView(
-                    customView,
-                    new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
+                        customView,
+                        new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                        )
                 );
 
                 getWindow().addFlags(
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN
+                        WindowManager.LayoutParams.FLAG_FULLSCREEN
                 );
 
-                applyImmersiveMode();
+                applySystemBarsMode();
             }
 
             @Override
@@ -341,35 +352,34 @@ public class MainActivity extends Activity {
                 hideCustomView();
             }
 
+            // This player does not need camera or microphone access.
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                runOnUiThread(() ->
-                    request.grant(request.getResources())
-                );
+                request.deny();
             }
         });
 
         webView.setDownloadListener((
-            url,
-            userAgent,
-            contentDisposition,
-            mimeType,
-            contentLength
+                url,
+                userAgent,
+                contentDisposition,
+                mimeType,
+                contentLength
         ) -> {
 
             try {
                 if (url == null ||
-                    !(url.startsWith("https://") ||
-                      url.startsWith("http://"))) {
+                        !(url.startsWith("https://") ||
+                                url.startsWith("http://"))) {
 
                     showToast("Unsupported download link");
                     return;
                 }
 
                 DownloadManager manager =
-                    (DownloadManager) getSystemService(
-                        Context.DOWNLOAD_SERVICE
-                    );
+                        (DownloadManager) getSystemService(
+                                Context.DOWNLOAD_SERVICE
+                        );
 
                 if (manager == null) {
                     showToast("Download service unavailable");
@@ -377,24 +387,24 @@ public class MainActivity extends Activity {
                 }
 
                 DownloadManager.Request request =
-                    new DownloadManager.Request(Uri.parse(url));
+                        new DownloadManager.Request(Uri.parse(url));
 
                 String name = URLUtil.guessFileName(
-                    url,
-                    contentDisposition,
-                    mimeType
+                        url,
+                        contentDisposition,
+                        mimeType
                 );
 
                 request.setTitle(name);
                 request.setDescription("Downloading...");
 
                 request.setNotificationVisibility(
-                    DownloadManager.Request
-                    .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                        DownloadManager.Request
+                                .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                 );
 
                 String cookies =
-                    CookieManager.getInstance().getCookie(url);
+                        CookieManager.getInstance().getCookie(url);
 
                 if (cookies != null) {
                     request.addRequestHeader("Cookie", cookies);
@@ -402,14 +412,14 @@ public class MainActivity extends Activity {
 
                 if (userAgent != null) {
                     request.addRequestHeader(
-                        "User-Agent",
-                        userAgent
+                            "User-Agent",
+                            userAgent
                     );
                 }
 
                 request.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    name
+                        Environment.DIRECTORY_DOWNLOADS,
+                        name
                 );
 
                 manager.enqueue(request);
@@ -420,32 +430,124 @@ public class MainActivity extends Activity {
                 showToast("Download failed");
             }
         });
+    }
 
-        try {
-            getAssets().open("index.html").close();
-            webView.loadUrl("file:///android_asset/index.html");
+    // Activity-level touch detection.
+    // Video controls ke touch events ko consume nahi karta.
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
 
-        } catch (Exception e) {
-            webView.loadUrl(WEBSITE_URL);
+        if (customView != null) {
+
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+
+                touchDownX = event.getX();
+                touchDownY = event.getY();
+
+                fullscreenTouchStarted = true;
+            }
+
+            boolean handled = super.dispatchTouchEvent(event);
+
+            if (event.getActionMasked() == MotionEvent.ACTION_UP
+                    && fullscreenTouchStarted
+                    && customView != null) {
+
+                float dx = Math.abs(event.getX() - touchDownX);
+                float dy = Math.abs(event.getY() - touchDownY);
+
+                float limit = Math.max(
+                        touchSlop,
+                        24 * getResources().getDisplayMetrics().density
+                );
+
+                if (dx < limit && dy < limit) {
+                    toggleNavigationBars();
+                }
+
+                fullscreenTouchStarted = false;
+            }
+
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                fullscreenTouchStarted = false;
+            }
+
+            return handled;
         }
 
-        handleMediaIntent(getIntent());
+        return super.dispatchTouchEvent(event);
     }
 
-    // Navigation buttons hide.
-    private void applyImmersiveMode() {
+    // Hide status and navigation bars in fullscreen.
+    private void applySystemBarsMode() {
 
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_FULLSCREEN
-            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        );
+        View decor = getWindow().getDecorView();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+
+            WindowInsetsController controller =
+                    getWindow().getInsetsController();
+
+            if (controller != null) {
+
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController
+                                .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                );
+
+                controller.hide(
+                        WindowInsets.Type.systemBars()
+                );
+            }
+
+        } else {
+
+            decor.setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            );
+        }
     }
 
-    // Tap par navigation buttons show/hide.
+    // Show navigation buttons while keeping status bar hidden.
+    private void showSystemBarsMode() {
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+
+            WindowInsetsController controller =
+                    getWindow().getInsetsController();
+
+            if (controller != null) {
+
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController
+                                .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                );
+
+                controller.hide(
+                        WindowInsets.Type.statusBars()
+                );
+
+                controller.show(
+                        WindowInsets.Type.navigationBars()
+                );
+            }
+
+        } else {
+
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            );
+        }
+    }
+
     private void toggleNavigationBars() {
 
         if (customView == null) return;
@@ -453,18 +555,12 @@ public class MainActivity extends Activity {
         if (navigationBarsVisible) {
 
             navigationBarsVisible = false;
-            applyImmersiveMode();
+            applySystemBarsMode();
 
         } else {
 
             navigationBarsVisible = true;
-
-            getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            );
+            showSystemBarsMode();
         }
     }
 
@@ -475,18 +571,49 @@ public class MainActivity extends Activity {
         if (hasFocus && customView != null) {
 
             if (navigationBarsVisible) {
-
-                getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                );
-
+                showSystemBarsMode();
             } else {
-
-                applyImmersiveMode();
+                applySystemBarsMode();
             }
+        }
+    }
+
+    private void hideCustomView() {
+
+        if (customView == null) return;
+
+        View oldView = customView;
+
+        customView = null;
+        fullscreenTouchStarted = false;
+        navigationBarsVisible = false;
+
+        fullscreenContainer.removeView(oldView);
+        fullscreenContainer.setVisibility(View.GONE);
+
+        webView.setVisibility(View.VISIBLE);
+
+        if (previousFullscreenFlag) {
+            getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN
+            );
+        } else {
+            getWindow().clearFlags(
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN
+            );
+        }
+
+        getWindow().getDecorView().setSystemUiVisibility(
+                previousSystemUiVisibility
+        );
+
+        setRequestedOrientation(
+                previousRequestedOrientation
+        );
+
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
         }
     }
 
@@ -503,13 +630,11 @@ public class MainActivity extends Activity {
         });
 
         mediaView.setOnCompletionListener(player ->
-            showToast("Playback completed")
+                showToast("Playback completed")
         );
 
         mediaView.setOnErrorListener((player, what, extra) -> {
-            showToast(
-                "This media format may not be supported"
-            );
+            showToast("This media format may not be supported");
             return true;
         });
     }
@@ -535,7 +660,7 @@ public class MainActivity extends Activity {
         if (mimeType == null) mimeType = "";
 
         if (!mimeType.startsWith("video/") &&
-            !mimeType.startsWith("audio/")) {
+                !mimeType.startsWith("audio/")) {
 
             showToast("Unsupported media file");
             return;
@@ -543,8 +668,8 @@ public class MainActivity extends Activity {
 
         try {
             getContentResolver().takePersistableUriPermission(
-                mediaUri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    mediaUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
             );
         } catch (Exception ignored) {}
 
@@ -555,9 +680,9 @@ public class MainActivity extends Activity {
 
         try {
             mediaTitle.setText(
-                mimeType.startsWith("audio/")
-                    ? "LT Media Player - Audio"
-                    : "LT Media Player - Video"
+                    mimeType.startsWith("audio/")
+                            ? "LB MEDIA PLAYER - Audio"
+                            : "LB MEDIA PLAYER - Video"
             );
 
             webView.setVisibility(View.GONE);
@@ -582,36 +707,6 @@ public class MainActivity extends Activity {
         handleMediaIntent(intent);
     }
 
-    private void hideCustomView() {
-
-        if (customView == null) return;
-
-        fullscreenContainer.removeView(customView);
-        fullscreenContainer.setVisibility(View.GONE);
-
-        customView = null;
-        navigationBarsVisible = false;
-
-        webView.setVisibility(View.VISIBLE);
-
-        getWindow().clearFlags(
-            WindowManager.LayoutParams.FLAG_FULLSCREEN
-        );
-
-        getWindow().getDecorView().setSystemUiVisibility(
-            previousSystemUiVisibility
-        );
-
-        setRequestedOrientation(
-            previousRequestedOrientation
-        );
-
-        if (customViewCallback != null) {
-            customViewCallback.onCustomViewHidden();
-            customViewCallback = null;
-        }
-    }
-
     private boolean handleNavigation(String url) {
 
         try {
@@ -621,21 +716,21 @@ public class MainActivity extends Activity {
             String host = uri.getHost();
 
             if ("file".equalsIgnoreCase(scheme) &&
-                url.startsWith("file:///android_asset/")) {
+                    url.startsWith("file:///android_asset/")) {
                 return false;
             }
 
             if ("https".equalsIgnoreCase(scheme) &&
-                TRUSTED_HOST.equalsIgnoreCase(host)) {
+                    TRUSTED_HOST.equalsIgnoreCase(host)) {
                 return false;
             }
 
             if ("http".equalsIgnoreCase(scheme) ||
-                "https".equalsIgnoreCase(scheme)) {
+                    "https".equalsIgnoreCase(scheme)) {
 
                 Intent intent = new Intent(
-                    Intent.ACTION_VIEW,
-                    uri
+                        Intent.ACTION_VIEW,
+                        uri
                 );
 
                 try {
@@ -658,9 +753,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void saveBase64File(
-            String base64,
-            String fileName,
-            String mimeType) {
+                String base64,
+                String fileName,
+                String mimeType) {
 
             try {
                 if (base64 == null || base64.isEmpty()) {
@@ -668,8 +763,8 @@ public class MainActivity extends Activity {
                 }
 
                 byte[] data = Base64.decode(
-                    base64,
-                    Base64.DEFAULT
+                        base64,
+                        Base64.DEFAULT
                 );
 
                 if (data.length == 0) {
@@ -683,23 +778,23 @@ public class MainActivity extends Activity {
                 String safeName = sanitizeFileName(fileName);
 
                 String safeMimeType =
-                    (mimeType == null || mimeType.trim().isEmpty())
-                    ? "application/octet-stream"
-                    : mimeType;
+                        (mimeType == null || mimeType.trim().isEmpty())
+                                ? "application/octet-stream"
+                                : mimeType;
 
                 if (Build.VERSION.SDK_INT >= 29) {
 
                     saveUsingMediaStore(
-                        data,
-                        safeName,
-                        safeMimeType
+                            data,
+                            safeName,
+                            safeMimeType
                     );
 
                 } else {
 
                     saveUsingAppFolder(
-                        data,
-                        safeName
+                            data,
+                            safeName
                     );
                 }
 
@@ -718,8 +813,8 @@ public class MainActivity extends Activity {
         }
 
         String safe = name.replaceAll(
-            "[^a-zA-Z0-9._-]",
-            "_"
+                "[^a-zA-Z0-9._-]",
+                "_"
         );
 
         if (safe.equals(".") || safe.equals("..")) {
@@ -730,36 +825,36 @@ public class MainActivity extends Activity {
     }
 
     private void saveUsingMediaStore(
-        byte[] data,
-        String fileName,
-        String mimeType
+            byte[] data,
+            String fileName,
+            String mimeType
     ) throws Exception {
 
         ContentValues values = new ContentValues();
 
         values.put(
-            MediaStore.MediaColumns.DISPLAY_NAME,
-            fileName
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                fileName
         );
 
         values.put(
-            MediaStore.MediaColumns.MIME_TYPE,
-            mimeType
+                MediaStore.MediaColumns.MIME_TYPE,
+                mimeType
         );
 
         values.put(
-            MediaStore.MediaColumns.RELATIVE_PATH,
-            Environment.DIRECTORY_DOWNLOADS
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                Environment.DIRECTORY_DOWNLOADS
         );
 
         values.put(
-            MediaStore.MediaColumns.IS_PENDING,
-            1
+                MediaStore.MediaColumns.IS_PENDING,
+                1
         );
 
         Uri uri = getContentResolver().insert(
-            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-            values
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                values
         );
 
         if (uri == null) {
@@ -768,7 +863,7 @@ public class MainActivity extends Activity {
 
         try {
             OutputStream out =
-                getContentResolver().openOutputStream(uri);
+                    getContentResolver().openOutputStream(uri);
 
             if (out == null) {
                 throw new Exception("Cannot open output file");
@@ -782,23 +877,23 @@ public class MainActivity extends Activity {
             ContentValues done = new ContentValues();
 
             done.put(
-                MediaStore.MediaColumns.IS_PENDING,
-                0
+                    MediaStore.MediaColumns.IS_PENDING,
+                    0
             );
 
             getContentResolver().update(
-                uri,
-                done,
-                null,
-                null
+                    uri,
+                    done,
+                    null,
+                    null
             );
 
         } catch (Exception e) {
 
             getContentResolver().delete(
-                uri,
-                null,
-                null
+                    uri,
+                    null,
+                    null
             );
 
             throw e;
@@ -806,12 +901,12 @@ public class MainActivity extends Activity {
     }
 
     private void saveUsingAppFolder(
-        byte[] data,
-        String fileName
+            byte[] data,
+            String fileName
     ) throws Exception {
 
         File folder = getExternalFilesDir(
-            Environment.DIRECTORY_DOWNLOADS
+                Environment.DIRECTORY_DOWNLOADS
         );
 
         if (folder == null) {
@@ -825,7 +920,7 @@ public class MainActivity extends Activity {
         File file = new File(folder, fileName);
 
         try (FileOutputStream out =
-            new FileOutputStream(file)) {
+                     new FileOutputStream(file)) {
 
             out.write(data);
             out.flush();
@@ -835,35 +930,35 @@ public class MainActivity extends Activity {
     private void showToast(String message) {
 
         runOnUiThread(() ->
-            Toast.makeText(
-                MainActivity.this,
-                message,
-                Toast.LENGTH_LONG
-            ).show()
+                Toast.makeText(
+                        MainActivity.this,
+                        message,
+                        Toast.LENGTH_LONG
+                ).show()
         );
     }
 
     @Override
     protected void onActivityResult(
-        int requestCode,
-        int resultCode,
-        Intent data) {
+            int requestCode,
+            int resultCode,
+            Intent data) {
 
         super.onActivityResult(
-            requestCode,
-            resultCode,
-            data
+                requestCode,
+                resultCode,
+                data
         );
 
         if (requestCode == FILE_REQUEST &&
-            uploadCallback != null) {
+                uploadCallback != null) {
 
             Uri[] results = null;
 
             if (resultCode == RESULT_OK && data != null) {
 
                 results = WebChromeClient.FileChooserParams
-                    .parseResult(resultCode, data);
+                        .parseResult(resultCode, data);
             }
 
             uploadCallback.onReceiveValue(results);
@@ -880,7 +975,7 @@ public class MainActivity extends Activity {
         }
 
         if (mediaContainer != null &&
-            mediaContainer.getVisibility() == View.VISIBLE) {
+                mediaContainer.getVisibility() == View.VISIBLE) {
 
             mediaView.stopPlayback();
             mediaContainer.setVisibility(View.GONE);
@@ -908,13 +1003,15 @@ public class MainActivity extends Activity {
         }
 
         if (customView != null) {
+
             fullscreenContainer.removeView(customView);
             customView = null;
         }
 
         if (webView != null) {
+
             webView.removeJavascriptInterface(
-                "AndroidDownloader"
+                    "AndroidDownloader"
             );
 
             webView.destroy();
