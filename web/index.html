@@ -123,9 +123,11 @@ footer{text-align:center;color:#71839d;font-size:11px;padding:20px}
   </div>
   <p class="hint" id="iconName" style="margin-top:8px">No icon selected</p>
  </div>
- <div class="note">This file provides the APK Builder interface. The Build APK button will work only after the Cloudflare Worker and GitHub Actions workflow are connected to the matching request format. This page will not show a fake build success.</div>
- <button class="full" onclick="startBuild()">⚙️ Build APK</button>
+ <div class="note">APK बनाने और डाउनलोड करने के लिए Cloudflare Worker तथा GitHub Actions का कनेक्शन जरूरी है। कनेक्शन पूरा होने तक यह पेज नकली Build Success नहीं दिखाएगा।</div>
+ <button class="full" id="buildButton" onclick="startBuild()">⚙️ Build APK</button>
  <div class="status" id="buildStatus">Ready. Select a build mode and enter app details.</div>
+ <a id="downloadApk" class="full" href="#" style="display:none;margin-top:12px;text-align:center;text-decoration:none;background:#15803d;border-radius:10px;padding:14px;color:#fff;font-weight:700">⬇️ Download APK</a>
+ <p class="hint" id="downloadHint" style="display:none;margin-top:8px">Your APK is ready. Tap the button above to download it.</p>
 </section>
 <footer>HTML TOOL PRO © 2026 • Mobile & Desktop</footer>
 </div>
@@ -148,7 +150,17 @@ function clearEditor(){document.getElementById('htmlCode').value='';document.get
 function clearConverter(){['plainText','convertedCode'].forEach(id=>document.getElementById(id).value='');document.getElementById('textPreview').srcdoc='';setStatus('Converter cleared.')}
 function updateMode(){const mode=document.querySelector('input[name="buildMode"]:checked').value;document.getElementById('zipInput').style.display=mode==='website_zip'?'block':'none';document.getElementById('htmlInput').style.display=mode==='html'?'block':'none';document.getElementById('urlInput').style.display=mode==='url'?'block':'none'}
 document.getElementById('appIcon').addEventListener('change',e=>{document.getElementById('iconName').textContent=e.target.files[0]?e.target.files[0].name:'No icon selected'});
+function showApkDownload(downloadUrl){
+ const link=document.getElementById('downloadApk');
+ if(!downloadUrl){link.style.display='none';document.getElementById('downloadHint').style.display='none';return}
+ try{const u=new URL(downloadUrl);if(!['http:','https:'].includes(u.protocol))throw new Error('Invalid URL')}
+ catch(e){document.getElementById('buildStatus').textContent='APK download link is invalid.';return}
+ link.href=downloadUrl;
+ link.style.display='block';
+ document.getElementById('downloadHint').style.display='block';
+}
 function startBuild(){
+ showApkDownload('');
  const mode=document.querySelector('input[name="buildMode"]:checked').value;
  const appType=document.querySelector('input[name="appType"]:checked').value;
  const name=document.getElementById('appName').value.trim(),pkg=document.getElementById('packageName').value.trim(),version=document.getElementById('appVersion').value.trim();
