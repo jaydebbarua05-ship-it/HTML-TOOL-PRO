@@ -91,7 +91,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -363,7 +362,8 @@ jobs:
         working-directory: android-project
         run: gradle assembleDebug
 
-      - name: Prepare APK package
+      # Prepare APK file for direct download
+      - name: Prepare APK
         env:
           BUILD_ID: ${{ inputs.build_id }}
         run: |
@@ -372,14 +372,16 @@ jobs:
           cp android-project/app/build/outputs/apk/debug/app-debug.apk \
             output/HTML-TOOL-PRO.apk
 
-          cd output
+          ls -lh output/HTML-TOOL-PRO.apk
 
-          zip -q "HTML-TOOL-PRO-${BUILD_ID}.zip" HTML-TOOL-PRO.apk
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      # Upload APK directly to GitHub Release
+      - name: Publish Direct APK Download
+        uses: softprops/action-gh-release@v2
         with:
-          name: HTML-TOOL-PRO-${{ inputs.build_id }}
-          path: output/HTML-TOOL-PRO-${{ inputs.build_id }}.zip
-          if-no-files-found: error
-          retention-days: 7
+          tag_name: apk-${{ inputs.build_id }}
+          name: HTML TOOL PRO APK ${{ inputs.build_id }}
+          files: output/HTML-TOOL-PRO.apk
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
