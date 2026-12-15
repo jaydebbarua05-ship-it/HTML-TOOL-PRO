@@ -1,11 +1,12 @@
 
-package package com.lt.mediaplayer;
+package com.lt.mediaplayer;
 
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
@@ -57,6 +58,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        getWindow().setFlags(
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        );
 
         rootLayout = new FrameLayout(this);
 
@@ -128,8 +134,18 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setDatabaseEnabled(true);
+        settings.setDefaultTextEncodingName("UTF-8");
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            settings.setMixedContentMode(
+                WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            );
+        }
 
         webView.addJavascriptInterface(
             new AndroidDownloader(),
@@ -155,6 +171,19 @@ public class MainActivity extends Activity {
 
                 return handleNavigation(url);
             }
+
+            @Override
+            public void onReceivedError(
+                WebView view,
+                WebResourceRequest request,
+                WebResourceError error) {
+
+                super.onReceivedError(view, request, error);
+
+                if (request.isForMainFrame()) {
+                    showToast("Page loading failed");
+                }
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -172,18 +201,47 @@ public class MainActivity extends Activity {
                 uploadCallback = callback;
 
                 try {
+                    Intent intent = params.createIntent();
+
                     startActivityForResult(
-                        params.createIntent(),
+                        intent,
                         FILE_REQUEST
                     );
 
                     return true;
 
                 } catch (Exception e) {
-                    uploadCallback = null;
-                    callback.onReceiveValue(null);
-                    showToast("File selection failed");
-                    return true;
+
+                    try {
+                        Intent intent = new Intent(
+                            Intent.ACTION_OPEN_DOCUMENT
+                        );
+
+                        intent.addCategory(
+                            Intent.CATEGORY_OPENABLE
+                        );
+
+                        intent.setType("*/*");
+                        intent.putExtra(
+                            Intent.EXTRA_ALLOW_MULTIPLE,
+                            true
+                        );
+
+                        startActivityForResult(
+                            intent,
+                            FILE_REQUEST
+                        );
+
+                        return true;
+
+                    } catch (Exception ex) {
+
+                        uploadCallback.onReceiveValue(null);
+                        uploadCallback = null;
+
+                        showToast("File selection failed");
+                        return true;
+                    }
                 }
             }
 
@@ -215,11 +273,24 @@ public class MainActivity extends Activity {
                     WindowManager.LayoutParams.FLAG_FULLSCREEN,
                     WindowManager.LayoutParams.FLAG_FULLSCREEN
                 );
+
+                getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                );
             }
 
             @Override
             public void onHideCustomView() {
                 hideCustomView();
+            }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> request.grant(
+                    request.getResources()
+                ));
             }
         });
 
@@ -261,6 +332,7 @@ public class MainActivity extends Activity {
 
                 request.setTitle(name);
                 request.setDescription("Downloading...");
+
                 request.setNotificationVisibility(
                     DownloadManager.Request
                     .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
@@ -290,13 +362,20 @@ public class MainActivity extends Activity {
                 showToast("Download started");
 
             } catch (Exception e) {
-                showToast("Download failed: " + e.getMessage());
+                showToast("Download failed");
             }
         });
 
-        webView.loadUrl(WEBSITE_URL);
+        // Prefer packaged HTML for offline operation.
+        // If no index.html exists, open the online website.
+        try {
+            getAssets().open("index.html").close();
+            webView.loadUrl("file:///android_asset/index.html");
 
-        // Open a video or audio file if Android sent one.
+        } catch (Exception e) {
+            webView.loadUrl(WEBSITE_URL);
+        }
+
         handleMediaIntent(getIntent());
     }
 
@@ -307,60 +386,34 @@ public class MainActivity extends Activity {
 
         mediaView.setMediaController(mediaController);
 
-        mediaView.setOnPreparedListener(
-            new MediaPlayer.OnPreparedListener() {
-                @Override
-                public void onPrepared(MediaPlayer player) {
-                    mediaView.start();
-                    mediaController.show();
-                }
-            }
+        mediaView.setOnPreparedListener(player -> {
+            mediaView.start();
+            mediaController.show();
+        });
+
+        mediaView.setOnCompletionListener(player ->
+            showToast("Playback completed")
         );
 
-        mediaView.setOnCompletionListener(
-            new MediaPlayer.OnCompletionListener() {
-                @Override
-                public void onCompletion(MediaPlayer player) {
-                    showToast("Playback completed");
-                }
-            }
-        );
-
-        mediaView.setOnErrorListener(
-            new MediaPlayer.OnErrorListener() {
-                @Override
-                public boolean onError(
-                    MediaPlayer player,
-                    int what,
-                    int extra) {
-
-                    showToast(
-                        "This media format may not be supported"
-                    );
-
-                    return true;
-                }
-            }
-        );
+        mediaView.setOnErrorListener((player, what, extra) -> {
+            showToast(
+                "This media format may not be supported"
+            );
+            return true;
+        });
     }
 
     private void handleMediaIntent(Intent intent) {
 
-        if (intent == null) {
-            return;
-        }
+        if (intent == null) return;
 
         String action = intent.getAction();
 
-        if (!Intent.ACTION_VIEW.equals(action)) {
-            return;
-        }
+        if (!Intent.ACTION_VIEW.equals(action)) return;
 
         Uri mediaUri = intent.getData();
 
-        if (mediaUri == null) {
-            return;
-        }
+        if (mediaUri == null) return;
 
         String mimeType = intent.getType();
 
@@ -368,9 +421,7 @@ public class MainActivity extends Activity {
             mimeType = getContentResolver().getType(mediaUri);
         }
 
-        if (mimeType == null) {
-            mimeType = "";
-        }
+        if (mimeType == null) mimeType = "";
 
         if (!mimeType.startsWith("video/") &&
             !mimeType.startsWith("audio/")) {
@@ -384,9 +435,7 @@ public class MainActivity extends Activity {
                 mediaUri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             );
-        } catch (Exception ignored) {
-            // Some apps provide temporary URI permission only.
-        }
+        } catch (Exception ignored) {}
 
         openMedia(mediaUri, mimeType);
     }
@@ -407,8 +456,10 @@ public class MainActivity extends Activity {
             mediaView.requestFocus();
 
         } catch (Exception e) {
+
             mediaContainer.setVisibility(View.GONE);
             webView.setVisibility(View.VISIBLE);
+
             showToast("Unable to open media file");
         }
     }
@@ -422,9 +473,7 @@ public class MainActivity extends Activity {
 
     private void hideCustomView() {
 
-        if (customView == null) {
-            return;
-        }
+        if (customView == null) return;
 
         fullscreenContainer.removeView(customView);
         fullscreenContainer.setVisibility(View.GONE);
@@ -437,10 +486,18 @@ public class MainActivity extends Activity {
             WindowManager.LayoutParams.FLAG_FULLSCREEN
         );
 
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_VISIBLE
+        );
+
         if (customViewCallback != null) {
             customViewCallback.onCustomViewHidden();
             customViewCallback = null;
         }
+
+        setRequestedOrientation(
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        );
     }
 
     private boolean handleNavigation(String url) {
@@ -451,23 +508,32 @@ public class MainActivity extends Activity {
             String scheme = uri.getScheme();
             String host = uri.getHost();
 
+            // Allow packaged offline HTML files.
+            if ("file".equalsIgnoreCase(scheme) &&
+                url.startsWith("file:///android_asset/")) {
+                return false;
+            }
+
+            // Allow the trusted website.
             if ("https".equalsIgnoreCase(scheme) &&
                 TRUSTED_HOST.equalsIgnoreCase(host)) {
-
                 return false;
             }
 
             if ("http".equalsIgnoreCase(scheme) ||
                 "https".equalsIgnoreCase(scheme)) {
 
-                showToast("External link opened in browser");
-
                 Intent intent = new Intent(
                     Intent.ACTION_VIEW,
                     uri
                 );
 
-                startActivity(intent);
+                try {
+                    startActivity(intent);
+                } catch (Exception e) {
+                    showToast("Cannot open external link");
+                }
+
                 return true;
             }
 
@@ -530,9 +596,7 @@ public class MainActivity extends Activity {
                 showToast("Download saved: " + safeName);
 
             } catch (Exception e) {
-                showToast(
-                    "Download failed: " + e.getMessage()
-                );
+                showToast("Download failed: " + e.getMessage());
             }
         }
     }
@@ -688,26 +752,8 @@ public class MainActivity extends Activity {
 
             if (resultCode == RESULT_OK && data != null) {
 
-                if (data.getData() != null) {
-
-                    results = new Uri[]{
-                        data.getData()
-                    };
-
-                } else if (data.getClipData() != null) {
-
-                    int count =
-                        data.getClipData().getItemCount();
-
-                    results = new Uri[count];
-
-                    for (int i = 0; i < count; i++) {
-
-                        results[i] = data.getClipData()
-                            .getItemAt(i)
-                            .getUri();
-                    }
-                }
+                results = WebChromeClient.FileChooserParams
+                    .parseResult(resultCode, data);
             }
 
             uploadCallback.onReceiveValue(results);
