@@ -1,0 +1,304 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LB VIDEO MP3 PLAYER</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#101522;
+ color:white;
+ font-family:Arial,sans-serif;
+}
+header{
+ background:#17243a;
+ padding:18px 10px;
+ text-align:center;
+ font-size:21px;
+ font-weight:bold;
+ color:#35d5ff;
+}
+.container{padding:15px;max-width:700px;margin:auto}
+.screen{
+ background:#000;
+ border-radius:14px;
+ overflow:hidden;
+ min-height:220px;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+}
+video{width:100%;max-height:380px;display:none}
+.audio-art{
+ text-align:center;
+ padding:55px 10px;
+ width:100%;
+}
+.audio-art .disc{font-size:75px}
+.audio-art h3{margin:12px 0}
+input[type=file]{
+ display:none;
+}
+.uploads{
+ display:flex;
+ gap:10px;
+ margin:15px 0;
+}
+.upload{
+ flex:1;
+ background:#1769d2;
+ color:white;
+ padding:13px 5px;
+ border-radius:9px;
+ text-align:center;
+ font-weight:bold;
+ cursor:pointer;
+}
+.controls{
+ background:#1b2639;
+ padding:16px;
+ border-radius:13px;
+ margin-top:15px;
+}
+#trackName{
+ text-align:center;
+ font-weight:bold;
+ margin-bottom:14px;
+ overflow-wrap:anywhere;
+}
+input[type=range]{width:100%;accent-color:#19c5ff}
+.buttons{
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ gap:16px;
+ margin:15px 0;
+}
+button{
+ border:0;
+ border-radius:9px;
+ padding:12px 16px;
+ color:white;
+ background:#1769d2;
+ font-size:16px;
+ cursor:pointer;
+}
+button:active{opacity:.7}
+.buttons button{font-size:21px}
+.play{background:#00a878;font-size:25px!important}
+.small-controls{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:10px;
+}
+.small-controls button{flex:1}
+.playlist{
+ background:#1b2639;
+ border-radius:13px;
+ margin-top:15px;
+ padding:14px;
+}
+.playlist h3{margin-top:0}
+.track{
+ padding:12px;
+ background:#27364e;
+ border-radius:8px;
+ margin:8px 0;
+ cursor:pointer;
+ overflow-wrap:anywhere;
+}
+.track.active{border:1px solid #20d5ff;color:#20d5ff}
+.empty{text-align:center;color:#aab7c8}
+</style>
+</head>
+<body>
+
+<header>🎵 LB VIDEO MP3 PLAYER</header>
+
+<div class="container">
+
+<div class="screen">
+ <video id="video" controls playsinline></video>
+ <div class="audio-art" id="audioArt">
+  <div class="disc">🎧</div>
+  <h3>LB MEDIA PLAYER</h3>
+  <p>अपनी Video या MP3 फाइल चुनें</p>
+ </div>
+</div>
+
+<div class="uploads">
+ <label class="upload" for="videoFiles">📹 VIDEO चुनें</label>
+ <label class="upload" for="audioFiles">🎵 MP3 चुनें</label>
+</div>
+
+<input type="file" id="videoFiles" accept="video/*" multiple>
+<input type="file" id="audioFiles" accept="audio/*" multiple>
+
+<div class="controls">
+ <div id="trackName">कोई गाना नहीं चुना गया</div>
+
+ <audio id="audio"></audio>
+
+ <input type="range" id="seek" min="0" max="100" value="0">
+
+ <div class="buttons">
+  <button onclick="previous()">⏮</button>
+  <button class="play" onclick="togglePlay()">▶</button>
+  <button onclick="next()">⏭</button>
+ </div>
+
+ <div class="small-controls">
+  <button onclick="changeVolume(-0.1)">🔉</button>
+  <button onclick="changeVolume(0.1)">🔊</button>
+  <button onclick="toggleMute()">🔇</button>
+ </div>
+
+ <p style="text-align:center;margin-bottom:5px">Volume</p>
+ <input type="range" id="volume" min="0" max="1" step="0.01" value="1">
+</div>
+
+<div class="playlist">
+ <h3>📂 PLAYLIST</h3>
+ <div id="list" class="empty">अभी कोई फाइल नहीं है</div>
+</div>
+
+</div>
+
+<script>
+const audio=document.getElementById("audio");
+const video=document.getElementById("video");
+const audioArt=document.getElementById("audioArt");
+const trackName=document.getElementById("trackName");
+const seek=document.getElementById("seek");
+const volume=document.getElementById("volume");
+const list=document.getElementById("list");
+
+let tracks=[];
+let current=-1;
+
+function addFiles(files,type){
+ for(const file of files){
+  tracks.push({
+   file,
+   type,
+   url:URL.createObjectURL(file)
+  });
+ }
+ renderList();
+ if(current===-1 && tracks.length) playTrack(0);
+}
+
+document.getElementById("audioFiles").addEventListener("change",e=>{
+ addFiles(e.target.files,"audio");
+ e.target.value="";
+});
+
+document.getElementById("videoFiles").addEventListener("change",e=>{
+ addFiles(e.target.files,"video");
+ e.target.value="";
+});
+
+function renderList(){
+ list.innerHTML="";
+ list.className="";
+ tracks.forEach((track,index)=>{
+  const item=document.createElement("div");
+  item.className="track"+(index===current?" active":"");
+  item.textContent=(track.type==="audio"?"🎵 ":"📹 ")+track.file.name;
+  item.onclick=()=>playTrack(index);
+  list.appendChild(item);
+ });
+}
+
+function playTrack(index){
+ if(index<0||index>=tracks.length)return;
+ current=index;
+ const track=tracks[index];
+
+ audio.pause();
+ video.pause();
+ audio.removeAttribute("src");
+ video.removeAttribute("src");
+
+ trackName.textContent=track.file.name;
+
+ if(track.type==="video"){
+  audioArt.style.display="none";
+  video.style.display="block";
+  video.src=track.url;
+  video.load();
+  video.play().catch(()=>{});
+ }else{
+  video.style.display="none";
+  audioArt.style.display="block";
+  audio.src=track.url;
+  audio.load();
+  audio.play().catch(()=>{});
+ }
+
+ renderList();
+}
+
+function activePlayer(){
+ return current>=0 && tracks[current].type==="video"?video:audio;
+}
+
+function togglePlay(){
+ if(current===-1){
+  if(tracks.length)playTrack(0);
+  return;
+ }
+ const player=activePlayer();
+ if(player.paused)player.play().catch(()=>{});
+ else player.pause();
+}
+
+function next(){
+ if(tracks.length)playTrack((current+1)%tracks.length);
+}
+
+function previous(){
+ if(tracks.length)playTrack((current-1+tracks.length)%tracks.length);
+}
+
+function changeVolume(amount){
+ const player=activePlayer();
+ player.volume=Math.max(0,Math.min(1,player.volume+amount));
+ volume.value=player.volume;
+}
+
+function toggleMute(){
+ const player=activePlayer();
+ player.muted=!player.muted;
+}
+
+volume.addEventListener("input",()=>{
+ audio.volume=Number(volume.value);
+ video.volume=Number(volume.value);
+});
+
+function updateSeek(){
+ const player=activePlayer();
+ if(player.duration && isFinite(player.duration)){
+  seek.value=(player.currentTime/player.duration)*100;
+ }else seek.value=0;
+}
+
+seek.addEventListener("input",()=>{
+ const player=activePlayer();
+ if(player.duration){
+  player.currentTime=(seek.value/100)*player.duration;
+ }
+});
+
+[audio,video].forEach(player=>{
+ player.addEventListener("timeupdate",updateSeek);
+ player.addEventListener("ended",next);
+});
+</script>
+</body>
+</html>
