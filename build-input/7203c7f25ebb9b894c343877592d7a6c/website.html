@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>LT Offline Media Player</title>
+<style>
+:root{color-scheme:dark;--white:#f7f7f7;--muted:#aaa}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:var(--white);font-family:Arial,Helvetica,sans-serif}
+button{border:0;color:inherit;background:transparent;cursor:pointer;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;background:#000;overflow:hidden}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.48),transparent 22%,transparent 62%,rgba(0,0,0,.55));pointer-events:none;opacity:1;transition:opacity .25s}
+#top{position:absolute;left:0;right:0;top:0;height:66px;padding:env(safe-area-inset-top) 12px 0;display:flex;align-items:center;gap:10px}
+#top button{width:42px;height:48px;font-size:27px}
+#top .spacer{flex:1}
+#title{font-size:14px;max-width:38vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#eee}
+#center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:clamp(16px,5vw,48px)}
+#center button{width:48px;height:58px;font-size:29px}
+#center #play{width:76px;height:76px;border-radius:50%;background:#f4f4f4;color:#080808;font-size:35px}
+#bottom{position:absolute;left:0;right:0;bottom:0;padding:12px 18px calc(20px + env(safe-area-inset-bottom));}
+#timeline{display:flex;align-items:center;gap:12px;font-size:14px;font-variant-numeric:tabular-nums}
+#current,#duration{min-width:48px;text-align:center}
+input[type=range]{appearance:none;-webkit-appearance:none;flex:1;height:4px;background:linear-gradient(to right,#f4f4f4 0%,#f4f4f4 var(--progress,0%),#777 var(--progress,0%),#777 100%);border-radius:8px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:#fff}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border:0;border-radius:50%;background:#fff}
+#bottomrow{height:66px;display:flex;align-items:center;justify-content:space-around;margin-top:13px}
+#bottomrow button{min-width:48px;height:54px;font-size:30px}
+#bottomrow .small{font-size:27px}
+#bottomrow #play2{width:76px;height:76px;border-radius:50%;background:#f4f4f4;color:#080808;font-size:35px}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;color:#ddd;gap:14px}
+#empty .logo{font-size:48px}
+#empty h2{font-size:21px;margin:0}
+#empty p{font-size:14px;color:#aaa;line-height:1.5;max-width:280px;margin:0 0 8px}
+.primary{background:#f2f2f2;color:#111;border-radius:28px;padding:13px 24px;font-size:15px;font-weight:700}
+#fileInput{display:none}
+#playlist{position:absolute;right:12px;top:70px;bottom:110px;width:min(340px,88vw);background:rgba(20,20,20,.97);border:1px solid #444;border-radius:14px;padding:14px;overflow:auto;display:none;z-index:5}
+#playlist h3{margin:3px 0 12px;font-size:17px}
+.track{padding:12px 8px;border-bottom:1px solid #333;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track.active{color:#fff;background:#333;border-radius:7px}
+#toast{position:absolute;left:50%;bottom:115px;transform:translateX(-50%);background:#292929;padding:9px 15px;border-radius:20px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
+#toast.show{opacity:1}
+#menu{position:absolute;right:12px;top:66px;background:#202020;border:1px solid #444;border-radius:12px;min-width:190px;padding:6px;display:none;z-index:6}
+#menu button{display:block;text-align:left;width:100%;padding:13px 12px;font-size:14px}
+.hidden-ui #top,.hidden-ui #center,.hidden-ui #bottom,.hidden-ui #shade{opacity:0}
+.hidden-ui #top,.hidden-ui #center,.hidden-ui #bottom{pointer-events:none}
+@media (orientation:landscape){
+ #top{height:54px;padding-top:0}
+ #center{gap:clamp(20px,5vw,60px)}
+ #center button{width:50px}
+ #center #play{width:72px;height:72px}
+ #bottom{padding:8px 6vw 10px}
+ #bottomrow{height:54px;margin-top:5px}
+ #bottomrow #play2{width:62px;height:62px}
+ #playlist{top:58px;bottom:85px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <video id="video" playsinline preload="metadata"></video>
+ <div id="shade"></div>
+ <div id="empty">
+  <div class="logo">▶</div><h2>LT Offline Media Player</h2>
+  <p>Play videos stored on your phone. No internet connection required.</p>
+  <button class="primary" id="choose">＋ &nbsp; Choose Videos</button>
+ </div>
+ <input id="fileInput" type="file" accept="video/*,.mp4,.mkv,.webm,.3gp,.mov,.avi" multiple>
+ <div id="top">
+  <button id="back" aria-label="Back">‹</button><span id="title">LT Media Player</span><div class="spacer"></div>
+  <button id="share" aria-label="Share">♧</button>
+  <button id="favorite" aria-label="Favorite">☆</button>
+  <button id="more" aria-label="Menu">⋮</button>
+ </div>
+ <div id="center">
+  <button id="rewind" aria-label="Back 10 seconds">↶<small style="font-size:11px;display:block;margin-top:-12px">10</small></button>
+  <button id="prev" aria-label="Previous">|◀</button>
+  <button id="play" aria-label="Play">▶</button>
+  <button id="next" aria-label="Next">▶|</button>
+  <button id="forward" aria-label="Forward 10 seconds">↷<small style="font-size:11px;display:block;margin-top:-12px">10</small></button>
+ </div>
+ <div id="bottom">
+  <div id="timeline"><span id="current">00:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="duration">00:00</span><button id="rotate" style="font-size:25px;width:38px">⛶</button></div>
+  <div id="bottomrow">
+   <button class="small" id="rewind2">↶<small style="font-size:10px;display:block;margin-top:-10px">10</small></button>
+   <button id="prev2">|◀</button><button id="play2">▶</button><button id="next2">▶|</button>
+   <button class="small" id="forward2">↷<small style="font-size:10px;display:block;margin-top:-10px">10</small></button>
+  </div>
+ </div>
+ <div id="playlist"><h3>播放 &nbsp; Playlist <button id="closeList" style="float:right;font-size:20px">×</button></h3><div id="tracks"></div><button class="primary" id="addMore" style="margin-top:14px">＋ Add videos</button></div>
+ <div id="menu">
+  <button id="openList">☷ &nbsp; Playlist</button>
+  <button id="pickMenu">＋ &nbsp; Open video files</button>
+  <button id="fit">▣ &nbsp; Fit: Contain</button>
+  <button id="speed">1× &nbsp; Playback speed</button>
+  <button id="fullscreen">⛶ &nbsp; Fullscreen</button>
+ </div>
+ <div id="toast"></div>
+</div>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id),v=$('video');
+ let files=[],urls=[],index=-1,fit='contain',speed=1,hideTimer=null,toastTimer=null;
+ const fmt=s=>{if(!isFinite(s))return'00:00';s=Math.max(0,Math.floor(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+ function say(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800)}
+ function controls(){document.body.classList.remove('hidden-ui');clearTimeout(hideTimer);if(!v.paused)hideTimer=setTimeout(()=>{if(!$('menu').style.display.includes('block')&&!$('playlist').style.display.includes('block'))document.body.classList.add('hidden-ui')},3500)}
+ function choose(){ $('fileInput').click() }
+ $('choose').onclick=choose;$('addMore').onclick=choose;$('pickMenu').onclick=()=>{$('menu').style.display='none';choose()};
+ $('fileInput').onchange=e=>{const picked=[...e.target.files].filter(f=>f.type.startsWith('video/')||/\.(mp4|mkv|webm|3gp|mov|avi)$/i.test(f.name));if(!picked.length)return;files.push(...picked);renderList();if(index<0)load(0);else say(picked.length+' video(s) added');e.target.value=''};
+ function renderList(){$('tracks').innerHTML='';files.forEach((f,i)=>{const d=document.createElement('div');d.className='track'+(i===index?' active':'');d.textContent=(i+1)+'. '+f.name;d.onclick=()=>load(i);$('tracks').appendChild(d)})}
+ function load(i){if(i<0||i>=files.length)return;index=i;if(urls[index])URL.revokeObjectURL(urls[index]);urls[index]=URL.createObjectURL(files[index]);v.src=urls[index];v.load();$('title').textContent=files[index].name;$('empty').style.display='none';$('favorite').textContent='☆';renderList();v.play().catch(()=>say('Tap Play to start video'));controls()}
+ function toggle(){if(index<0){choose();return}if(v.paused)v.play().catch(()=>{});else v.pause();syncPlay();controls()}
+ function syncPlay(){const x=v.paused?'▶':'Ⅱ';$('play').textContent=x;$('play2').textContent=x}
+ function jump(n){if(index>=0&&isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+n));controls()}
+ function next(){if(index<files.length-1)load(index+1);else say('Last video')}
+ function prev(){if(v.currentTime>5){v.currentTime=0;return}if(index>0)load(index-1);else say('First video')}
+ $('play').onclick=$('play2').onclick=toggle;
+ $('rewind').onclick=$('rewind2').onclick=()=>jump(-10);
+ $('forward').onclick=$('forward2').onclick=()=>jump(10);
+ $('prev').onclick=$('prev2').onclick=prev;$('next').onclick=$('next2').onclick=next;
+ v.onclick=()=>{controls();if(index>=0)toggle()};
+ v.onplay=()=>{syncPlay();controls()};v.onpause=()=>{syncPlay();document.body.classList.remove('hidden-ui');clearTimeout(hideTimer)};
+ v.ontimeupdate=()=>{if(!isFinite(v.duration))return;$('current').textContent=fmt(v.currentTime);$('duration').textContent=fmt(v.duration);$('seek').value=Math.round(v.currentTime/v.duration*1000);$('seek').style.setProperty('--progress',(v.currentTime/v.duration*100)+'%')};
+ v.onloadedmetadata=()=>{$('duration').textContent=fmt(v.duration);$('current').textContent='00:00'};
+ v.onended=()=>{if(index<files.length-1)load(index+1);else syncPlay()};
+ $('seek').oninput=()=>{if(isFinite(v.duration)){v.currentTime=(+$('seek').value/1000)*v.duration;controls()}};
+ $('back').onclick=()=>{if($('playlist').style.display==='block'){$('playlist').style.display='none';return}if(index>=0){v.pause();v.currentTime=0;say('Playback stopped')}else say('Choose a video to begin')};
+ $('more').onclick=()=>{$('menu').style.display=$('menu').style.display==='block'?'none':'block';$('playlist').style.display='none';controls()};
+ $('openList').onclick=()=>{$('menu').style.display='none';$('playlist').style.display='block';controls()};
+ $('closeList').onclick=()=>$('playlist').style.display='none';
+ $('fit').onclick=()=>{fit=fit==='contain'?'cover':'contain';v.style.objectFit=fit;$('fit').textContent='▣  Fit: '+(fit==='contain'?'Contain':'Cover');say('Video fit: '+fit)};
+ $('speed').onclick=()=>{const a=[1,1.25,1.5,2,.75];speed=a[(a.indexOf(speed)+1)%a.length];v.playbackRate=speed;$('speed').textContent=speed+'×  Playback speed';say('Playback speed '+speed+'×')};
+ $('fullscreen').onclick=()=>{if(!document.fullscreenElement)$('app').requestFullscreen?.().catch(()=>say('Fullscreen unavailable'));else document.exitFullscreen?.();$('menu').style.display='none'};
+ let rotatedView=false;
+ async function rotateView(){
+   const app=$('app');
+   if(!rotatedView){
+     try{
+       if(!document.fullscreenElement && app.requestFullscreen) await app.requestFullscreen();
+       if(screen.orientation?.lock) await screen.orientation.lock('landscape');
+       rotatedView=true;
+       $('rotate').textContent='⤢';
+       say('Landscape mode');
+     }catch(e){
+       say('Landscape mode needs fullscreen and device rotation support');
+     }
+   }else{
+     try{ if(screen.orientation?.unlock) screen.orientation.unlock(); }catch(e){}
+     try{ if(document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen(); }catch(e){}
+     rotatedView=false;
+     $('rotate').textContent='⛶';
+     say('Portrait mode');
+   }
+   controls();
+ }
+ $('rotate').onclick=rotateView;
+ document.addEventListener('fullscreenchange',()=>{
+   if(!document.fullscreenElement && rotatedView){
+     try{screen.orientation?.unlock?.()}catch(e){}
+     rotatedView=false;
+     $('rotate').textContent='⛶';
+   }
+ });
+ $('favorite').onclick=()=>{if(index<0){say('Choose a video first');return}$('favorite').textContent=$('favorite').textContent==='☆'?'★':'☆';say($('favorite').textContent==='★'?'Added to favourites':'Removed from favourites')};
+ $('share').onclick=async()=>{if(index<0){say('Choose a video first');return}const f=files[index];try{if(navigator.share&&navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:f.name});else if(navigator.clipboard){await navigator.clipboard.writeText(f.name);say('Video name copied')}else say('Sharing is not supported here')}catch(e){}};
+ document.addEventListener('click',e=>{if(!$('menu').contains(e.target)&&e.target!==$('more'))$('menu').style.display='none';});
+ document.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();toggle()}if(e.key==='ArrowRight')jump(10);if(e.key==='ArrowLeft')jump(-10);if(e.key==='Escape'){$('menu').style.display='none';$('playlist').style.display='none'}});
+ $('app').addEventListener('touchstart',controls,{passive:true});
+ window.addEventListener('beforeunload',()=>urls.forEach(u=>u&&URL.revokeObjectURL(u)));
+ syncPlay();
+})();
+</script>
+</body>
+</html>
