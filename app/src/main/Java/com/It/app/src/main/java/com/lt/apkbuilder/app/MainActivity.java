@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private FrameLayout rootLayout;
-    private FrameLayout fullscreenContainer;
+    private FullscreenTouchLayout fullscreenContainer;
 
     private FrameLayout mediaContainer;
     private VideoView mediaView;
@@ -56,14 +56,52 @@ public class MainActivity extends Activity {
 
     private boolean navigationBarsVisible = false;
 
-    private float touchDownX;
-    private float touchDownY;
-
     private static final String WEBSITE_URL =
         "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
 
     private static final String TRUSTED_HOST =
         "jaydebbarua05-ship-it.github.io";
+
+    /*
+     * Fullscreen touch container.
+     * Video ke original touch controls ko block kiye bina
+     * screen tap detect karta hai.
+     */
+    private class FullscreenTouchLayout extends FrameLayout {
+
+        private float downX;
+        private float downY;
+
+        public FullscreenTouchLayout(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+            }
+
+            boolean handled = super.dispatchTouchEvent(event);
+
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+
+                float dx = Math.abs(event.getX() - downX);
+                float dy = Math.abs(event.getY() - downY);
+
+                float limit =
+                    30 * getResources().getDisplayMetrics().density;
+
+                if (dx < limit && dy < limit && customView != null) {
+                    toggleNavigationBars();
+                }
+            }
+
+            return handled;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -77,7 +115,7 @@ public class MainActivity extends Activity {
         rootLayout = new FrameLayout(this);
 
         webView = new WebView(this);
-        fullscreenContainer = new FrameLayout(this);
+        fullscreenContainer = new FullscreenTouchLayout(this);
 
         mediaContainer = new FrameLayout(this);
         mediaContainer.setBackgroundColor(Color.BLACK);
@@ -291,33 +329,6 @@ public class MainActivity extends Activity {
                     )
                 );
 
-                // Screen touch par navigation buttons toggle honge.
-                customView.setOnTouchListener((v, event) -> {
-
-                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                        touchDownX = event.getX();
-                        touchDownY = event.getY();
-                    }
-
-                    if (event.getAction() == MotionEvent.ACTION_UP) {
-
-                        float dx = Math.abs(event.getX() - touchDownX);
-                        float dy = Math.abs(event.getY() - touchDownY);
-
-                        float touchLimit =
-                            30 * getResources().getDisplayMetrics().density;
-
-                        // Sirf tap par buttons toggle honge,
-                        // swipe gesture ko disturb nahi karenge.
-                        if (dx < touchLimit && dy < touchLimit) {
-                            toggleNavigationBars();
-                        }
-                    }
-
-                    // Video ke original touch controls ko kaam karne dein.
-                    return false;
-                });
-
                 getWindow().addFlags(
                     WindowManager.LayoutParams.FLAG_FULLSCREEN
                 );
@@ -421,10 +432,8 @@ public class MainActivity extends Activity {
         handleMediaIntent(getIntent());
     }
 
-    // Fullscreen mein Back, Home aur Recent Apps chhupana.
+    // Navigation buttons hide.
     private void applyImmersiveMode() {
-
-        navigationBarsVisible = false;
 
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -436,21 +445,20 @@ public class MainActivity extends Activity {
         );
     }
 
-    // Screen touch par navigation buttons dikhana/chhupana.
+    // Tap par navigation buttons show/hide.
     private void toggleNavigationBars() {
 
         if (customView == null) return;
 
         if (navigationBarsVisible) {
 
+            navigationBarsVisible = false;
             applyImmersiveMode();
 
         } else {
 
             navigationBarsVisible = true;
 
-            // Status bar hidden rahegi, neeche ke
-            // Back, Home aur Recent Apps buttons dikhenge.
             getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -467,13 +475,16 @@ public class MainActivity extends Activity {
         if (hasFocus && customView != null) {
 
             if (navigationBarsVisible) {
+
                 getWindow().getDecorView().setSystemUiVisibility(
                     View.SYSTEM_UI_FLAG_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 );
+
             } else {
+
                 applyImmersiveMode();
             }
         }
