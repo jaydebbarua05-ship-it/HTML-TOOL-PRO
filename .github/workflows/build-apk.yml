@@ -96,6 +96,10 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Install image tools
+        run: |
+          python3 -m pip install --user Pillow
+
       - name: Prepare Android project
         shell: bash
         env:
@@ -110,6 +114,7 @@ jobs:
           import os, re, shutil, zipfile
           from pathlib import Path
           from xml.sax.saxutils import escape
+          from PIL import Image, ImageOps
 
           build_id = os.environ["BUILD_ID"]
           content_type = os.environ["CONTENT_TYPE"]
@@ -125,6 +130,7 @@ jobs:
           project = Path("android-project")
           app = project / "app"
           assets = app / "src/main/assets"
+          res = app / "src/main/res"
           assets.mkdir(parents=True, exist_ok=True)
 
           if content_type == "html":
@@ -175,6 +181,43 @@ jobs:
               shutil.copytree(
                   image_dir, assets / "images", dirs_exist_ok=True
               )
+
+          # Install uploaded app icon
+          icon_dir = source / "icon"
+          icon_files = []
+          if icon_dir.exists():
+              icon_files = [
+                  p for p in icon_dir.iterdir()
+                  if p.is_file() and p.suffix.lower() in
+                  [".png", ".jpg", ".jpeg", ".webp"]
+              ]
+
+          if icon_files:
+              icon_source = icon_files[0]
+
+              sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192
+              }
+
+              with Image.open(icon_source) as original:
+                  original = original.convert("RGBA")
+                  for folder, size in sizes.items():
+                      target_dir = res / folder
+                      target_dir.mkdir(parents=True, exist_ok=True)
+                      icon = ImageOps.fit(
+                          original,
+                          (size, size),
+                          method=Image.Resampling.LANCZOS
+                      )
+                      icon.save(target_dir / "ic_launcher.png", "PNG")
+
+              print("Uploaded app icon installed:", icon_source.name)
+          else:
+              print("No uploaded app icon. Android default icon will be used.")
 
           # Android Gradle project
           (project / "settings.gradle").write_text("""
@@ -230,6 +273,11 @@ jobs:
           manifest = app / "src/main/AndroidManifest.xml"
           manifest.parent.mkdir(parents=True, exist_ok=True)
 
+          icon_attribute = (
+              'android:icon="@mipmap/ic_launcher"'
+              if icon_files else ''
+          )
+
           manifest.write_text(f"""
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
@@ -237,6 +285,7 @@ jobs:
 
               <application
                   android:label="{escape(app_name)}"
+                  {icon_attribute}
                   android:usesCleartextTraffic="true"
                   android:hardwareAccelerated="true"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -473,18 +522,28 @@ jobs:
         run: gradle assembleDebug
 
       - name: Prepare APK
+        env:
+          APP_NAME: ${{ inputs.app_name }}
         run: |
           mkdir -p output
           cp android-project/app/build/outputs/apk/debug/app-debug.apk \
-            output/HTML-TOOL-PRO.apk
-          ls -lh output/HTML-TOOL-PRO.apk
+            output/LB-Video-MP3-Player.apk
+          ls -lh output/LB-Video-MP3-Player.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HTML-TOOL-PRO-${{ inputs.build_id }}
+          path: output/LB-Video-MP3-Player.apk
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Publish Direct APK Download
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ inputs.build_id }}
           name: HTML TOOL PRO APK ${{ inputs.build_id }}
-          files: output/HTML-TOOL-PRO.apk
+          files: output/LB-Video-MP3-Player.apk
           prerelease: true
           make_latest: false
           overwrite_files: true
