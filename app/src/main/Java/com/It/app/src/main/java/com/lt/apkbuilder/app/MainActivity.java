@@ -17,6 +17,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.VideoView;
 import android.widget.MediaController;
@@ -52,6 +53,11 @@ public class MainActivity extends Activity {
 
     private int previousSystemUiVisibility =
         View.SYSTEM_UI_FLAG_VISIBLE;
+
+    private boolean navigationBarsVisible = false;
+
+    private float touchDownX;
+    private float touchDownY;
 
     private static final String WEBSITE_URL =
         "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
@@ -268,6 +274,7 @@ public class MainActivity extends Activity {
 
                 customView = view;
                 customViewCallback = callback;
+                navigationBarsVisible = false;
 
                 setRequestedOrientation(
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -283,6 +290,33 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 );
+
+                // Screen touch par navigation buttons toggle honge.
+                customView.setOnTouchListener((v, event) -> {
+
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        touchDownX = event.getX();
+                        touchDownY = event.getY();
+                    }
+
+                    if (event.getAction() == MotionEvent.ACTION_UP) {
+
+                        float dx = Math.abs(event.getX() - touchDownX);
+                        float dy = Math.abs(event.getY() - touchDownY);
+
+                        float touchLimit =
+                            30 * getResources().getDisplayMetrics().density;
+
+                        // Sirf tap par buttons toggle honge,
+                        // swipe gesture ko disturb nahi karenge.
+                        if (dx < touchLimit && dy < touchLimit) {
+                            toggleNavigationBars();
+                        }
+                    }
+
+                    // Video ke original touch controls ko kaam karne dein.
+                    return false;
+                });
 
                 getWindow().addFlags(
                     WindowManager.LayoutParams.FLAG_FULLSCREEN
@@ -376,8 +410,6 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Prefer packaged HTML for offline operation.
-        // If no index.html exists, open the online website.
         try {
             getAssets().open("index.html").close();
             webView.loadUrl("file:///android_asset/index.html");
@@ -389,8 +421,10 @@ public class MainActivity extends Activity {
         handleMediaIntent(getIntent());
     }
 
-    // Fullscreen immersive mode
+    // Fullscreen mein Back, Home aur Recent Apps chhupana.
     private void applyImmersiveMode() {
+
+        navigationBarsVisible = false;
 
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -402,12 +436,46 @@ public class MainActivity extends Activity {
         );
     }
 
+    // Screen touch par navigation buttons dikhana/chhupana.
+    private void toggleNavigationBars() {
+
+        if (customView == null) return;
+
+        if (navigationBarsVisible) {
+
+            applyImmersiveMode();
+
+        } else {
+
+            navigationBarsVisible = true;
+
+            // Status bar hidden rahegi, neeche ke
+            // Back, Home aur Recent Apps buttons dikhenge.
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            );
+        }
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
 
         if (hasFocus && customView != null) {
-            applyImmersiveMode();
+
+            if (navigationBarsVisible) {
+                getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                );
+            } else {
+                applyImmersiveMode();
+            }
         }
     }
 
@@ -511,6 +579,7 @@ public class MainActivity extends Activity {
         fullscreenContainer.setVisibility(View.GONE);
 
         customView = null;
+        navigationBarsVisible = false;
 
         webView.setVisibility(View.VISIBLE);
 
