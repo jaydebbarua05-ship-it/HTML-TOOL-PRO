@@ -101,7 +101,7 @@ jobs:
             platform-tools
             platforms;android-35
             build-tools;35.0.0
-         log-accepted-android-sdk-licenses: false
+        log-accepted-android-sdk-licenses: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
