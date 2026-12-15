@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1220">
+<title>HTML TOOL PRO</title>
+<style>
+:root{--bg:#0b1220;--panel:#121d30;--line:#263852;--text:#e8f1ff;--muted:#91a4bf;--blue:#38bdf8;--blue2:#0284c7}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:radial-gradient(circle at top right,#132b48,#0b1220 65%);color:var(--text);min-height:100vh;padding:14px}
+.app{max-width:1450px;margin:auto}
+.top{display:flex;align-items:center;gap:12px;padding:16px 18px;background:#111d30;border:1px solid var(--line);border-radius:18px;margin-bottom:15px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#0ea5e9,#2563eb);display:grid;place-items:center;font-size:23px}
+h1{font-size:20px}
+.subtitle{font-size:12px;color:var(--muted);margin-top:4px}
+.tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px}
+.tab{background:#152238;color:#a9bad1;border:1px solid var(--line);padding:12px;border-radius:12px;font-weight:bold;font-size:13px;cursor:pointer}
+.tab.active{background:#075985;color:white;border-color:#0ea5e9}
+.panel{display:none;background:rgba(18,29,48,.96);border:1px solid var(--line);padding:16px;border-radius:17px}
+.panel.active{display:block}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+h2{font-size:17px}
+h3{font-size:14px;color:#a9dfff;margin:14px 0 9px}
+textarea{width:100%;background:#080f1c;color:#d7efff;border:1px solid #31445f;border-radius:11px;padding:13px;font:13px/1.55 monospace;outline:none;min-height:300px;resize:vertical}
+textarea:focus{border-color:var(--blue)}
+.row{display:flex;gap:9px;flex-wrap:wrap}
+.btn{border:0;border-radius:10px;padding:11px 14px;background:var(--blue2);color:#fff;font-weight:bold;font-size:13px;cursor:pointer}
+.btn.secondary{background:#334155}
+.btn.green{background:#15803d}
+.btn.orange{background:#c2410c}
+.btn.purple{background:#6d28d9}
+.btn:active{transform:scale(.98)}
+.filebtn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#243650;border:1px dashed #52708f;color:#dcecff;border-radius:10px;padding:11px 13px;font-size:13px;font-weight:bold;cursor:pointer}
+input[type=file]{display:none}
+.workspace{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.editor-side,.preview-side{min-width:0;background:#0d192b;border:1px solid var(--line);border-radius:13px;padding:13px}
+.preview{width:100%;height:650px;border:1px solid #40516a;border-radius:10px;background:white}
+.status{margin-top:13px;padding:11px 13px;background:#091525;border:1px solid #263852;border-radius:10px;color:#86efac;font-size:12px}
+footer{text-align:center;color:#71839d;font-size:11px;padding:20px 5px}
+@media(max-width:750px){
+body{padding:9px}
+.top{padding:13px}
+.panel{padding:10px}
+.workspace{grid-template-columns:1fr}
+.preview{height:400px}
+textarea{min-height:250px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="top">
+<div class="brand">
+<div class="logo">⚡</div>
+<div>
+<h1>HTML TOOL PRO</h1>
+<div class="subtitle">HTML Viewer • Editor • Text Converter</div>
+</div>
+</div>
+</header>
+
+<nav class="tabs">
+<button class="tab active" onclick="showTab('viewer',this)">HTML Viewer</button>
+<button class="tab" onclick="showTab('converter',this)">Text Converter</button>
+</nav>
+
+<section class="panel active" id="viewer">
+
+<div class="heading">
+<h2>🧩 HTML Workspace</h2>
+</div>
+
+<div class="row" style="margin-bottom:12px">
+<label class="filebtn">
+📂 Open HTML File
+<input type="file" accept=".html,.htm,text/html" onchange="openHtmlFile(this)">
+</label>
+</div>
+
+<div class="workspace">
+
+<div class="editor-side">
+<h3>📝 HTML Code Editor</h3>
+<textarea id="htmlCode" spellcheck="false" placeholder="Paste or write HTML code here..."></textarea>
+
+<div class="row" style="margin-top:11px">
+<button class="btn" onclick="previewHTML()">▶ Run Preview</button>
+<button class="btn green" onclick="copyText('htmlCode')">Copy Code</button>
+<button class="btn orange" onclick="downloadText('htmlCode','my-website.html')">Download HTML</button>
+<button class="btn secondary" onclick="clearEditor()">Clear</button>
+</div>
+</div>
+
+<div class="preview-side">
+<div class="heading">
+<h2>🌐 Live Preview</h2>
+</div>
+<iframe class="preview" id="preview" title="HTML preview" sandbox="allow-scripts"></iframe>
+</div>
+
+</div>
+
+<div class="status" id="status">System ready ✓</div>
+</section>
+
+<section class="panel" id="converter">
+
+<div class="heading">
+<h2>📝 Text to HTML</h2>
+</div>
+
+<div class="workspace">
+
+<div class="editor-side">
+<h3>Enter Your Text</h3>
+<textarea id="plainText" placeholder="Type your text here..."></textarea>
+
+<div class="row" style="margin:11px 0">
+<button class="btn" onclick="convertText()">Convert to HTML</button>
+<button class="btn secondary" onclick="clearConverter()">Clear</button>
+</div>
+
+<h3>Converted HTML Code</h3>
+<textarea id="convertedCode" placeholder="Converted HTML appears here..."></textarea>
+
+<div class="row" style="margin-top:11px">
+<button class="btn green" onclick="copyText('convertedCode')">Copy HTML</button>
+<button class="btn orange" onclick="downloadText('convertedCode','converted-file.html')">Download</button>
+<button class="btn purple" onclick="previewConverted()">Preview</button>
+</div>
+</div>
+
+<div class="preview-side">
+<div class="heading">
+<h2>🌐 HTML Preview</h2>
+</div>
+<iframe class="preview" id="textPreview" title="Converted HTML preview" sandbox="allow-scripts"></iframe>
+</div>
+
+</div>
+</section>
+
+<footer>HTML TOOL PRO © 2026 • Mobile & Desktop</footer>
+</div>
+
+<script>
+function showTab(id,btn){
+document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+document.getElementById(id).classList.add('active');
+btn.classList.add('active');
+}
+
+function setStatus(t){
+document.getElementById('status').textContent=t;
+}
+
+function previewHTML(){
+document.getElementById('preview').srcdoc=document.getElementById('htmlCode').value;
+setStatus('Preview updated ✓');
+}
+
+function openHtmlFile(input){
+const f=input.files[0];
+if(!f)return;
+const r=new FileReader();
+r.onload=()=>{
+document.getElementById('htmlCode').value=r.result;
+previewHTML();
+setStatus('Opened: '+f.name);
+};
+r.readAsText(f);
+}
+
+function escapeHTML(s){
+return s.replace(/&/g,'&amp;')
+.replace(/</g,'&lt;')
+.replace(/>/g,'&gt;')
+.replace(/"/g,'&quot;')
+.replace(/'/g,'&#39;');
+}
+
+function convertText(){
+const t=document.getElementById('plainText').value;
+if(!t.trim()){
+setStatus('Please enter text first.');
+return;
+}
+const html='<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>My HTML Page</title>\n</head>\n<body>\n<p>'+escapeHTML(t).replace(/\r\n|\r|\n/g,'<br>')+'</p>\n</body>\n</html>';
+document.getElementById('convertedCode').value=html;
+document.getElementById('textPreview').srcdoc=html;
+setStatus('HTML converted successfully ✓');
+}
+
+function previewConverted(){
+const c=document.getElementById('convertedCode').value;
+if(!c.trim()){
+setStatus('No HTML code found.');
+return;
+}
+document.getElementById('textPreview').srcdoc=c;
+}
+
+async function copyText(id){
+const el=document.getElementById(id);
+if(!el.value.trim()){
+setStatus('Nothing to copy.');
+return;
+}
+try{
+await navigator.clipboard.writeText(el.value);
+setStatus('Copied successfully ✓');
+}catch(e){
+el.focus();
+el.select();
+setStatus('Select the text and copy manually.');
+}
+}
+
+function downloadText(id,name){
+const v=document.getElementById(id).value;
+if(!v.trim()){
+setStatus('Nothing to download.');
+return;
+}
+const a=document.createElement('a');
+const u=URL.createObjectURL(new Blob([v],{type:'text/html;charset=utf-8'}));
+a.href=u;
+a.download=name;
+document.body.appendChild(a);
+a.click();
+a.remove();
+setTimeout(()=>URL.revokeObjectURL(u),30000);
+setStatus('Download started ✓');
+}
+
+function clearEditor(){
+document.getElementById('htmlCode').value='';
+document.getElementById('preview').srcdoc='';
+setStatus('Editor cleared.');
+}
+
+function clearConverter(){
+['plainText','convertedCode'].forEach(id=>document.getElementById(id).value='');
+document.getElementById('textPreview').srcdoc='';
+}
+</script>
+
+</body>
+</html>
