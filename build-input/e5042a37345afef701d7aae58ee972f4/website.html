@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101525">
+<title>LT Media Player</title>
+
+<style>
+*{box-sizing:border-box}
+
+html,body{
+ margin:0;
+ min-height:100%;
+ background:#101525;
+ color:white;
+ font-family:Arial,sans-serif;
+}
+
+body{overflow-x:hidden}
+
+header{
+ padding:25px 18px;
+ background:#151e33;
+ border-bottom:1px solid #2b3957;
+}
+
+h1{margin:0;font-size:23px}
+header p{margin:7px 0 0;color:#aab7cf;font-size:13px}
+
+main{padding:22px 16px 30px}
+
+.choices{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:12px;
+ margin:12px 0 22px;
+}
+
+.choice{
+ min-height:112px;
+ border:1px solid #344563;
+ border-radius:16px;
+ background:#1b2945;
+ color:white;
+ font-size:17px;
+ font-weight:bold;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:10px;
+}
+
+.choice:active{background:#00bfe8;color:#071522}
+.symbol{font-size:30px}
+
+.hint{
+ text-align:center;
+ color:#aab7cf;
+ font-size:14px;
+ line-height:1.6;
+ padding:14px 8px;
+}
+
+#status{
+ text-align:center;
+ color:#00c9ee;
+ font-size:14px;
+ min-height:22px;
+ margin:8px 0 16px;
+ overflow-wrap:anywhere;
+}
+
+.player{width:100%;margin-top:12px}
+
+video,audio{
+ width:100%;
+ display:block;
+ border-radius:12px;
+ background:#000;
+}
+
+video{max-height:60vh}
+
+audio{margin-top:12px;min-height:45px}
+
+.file-input{
+ position:absolute;
+ width:1px;
+ height:1px;
+ opacity:0.01;
+ overflow:hidden;
+ left:-100px;
+}
+
+/* Native video fullscreen */
+video:fullscreen,
+video:-webkit-full-screen{
+ width:100%;
+ height:100%;
+ max-height:none;
+ object-fit:contain;
+ background:#000;
+ border-radius:0;
+}
+
+/* LT fullscreen layout */
+body.video-landscape{
+ background:#000;
+ overflow:hidden;
+}
+
+body.video-landscape header,
+body.video-landscape main>.choices,
+body.video-landscape main>#status,
+body.video-landscape main>.hint{
+ display:none!important;
+}
+
+body.video-landscape main{
+ position:fixed;
+ inset:0;
+ width:100%;
+ height:100%;
+ padding:0;
+ margin:0;
+ z-index:99999;
+}
+
+body.video-landscape .player{
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ margin:0;
+}
+
+body.video-landscape video{
+ display:block!important;
+ width:100vw;
+ height:100vh;
+ max-height:none;
+ object-fit:contain;
+ border-radius:0;
+ background:#000;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>LT Media Player</h1>
+<p>वीडियो और MP3 सीधे चुनें और चलाएँ</p>
+</header>
+
+<main>
+
+<div class="choices">
+<button class="choice" id="videoButton" type="button">
+<span class="symbol">▶</span>
+<span>Videos</span>
+</button>
+
+<button class="choice" id="audioButton" type="button">
+<span class="symbol">♫</span>
+<span>MP3 Music</span>
+</button>
+</div>
+
+<input class="file-input" id="videoPicker" type="file" accept="video/*">
+<input class="file-input" id="audioPicker" type="file"
+accept="audio/*,audio/mpeg,audio/mp3,.mp3,.m4a,.aac,.wav,.ogg">
+
+<div id="status">वीडियो या MP3 चुनने के लिए ऊपर बटन दबाएँ।</div>
+
+<div class="player">
+
+<video
+ id="videoPlayer"
+ controls
+ playsinline
+ webkit-playsinline
+ preload="metadata"
+ style="display:none">
+</video>
+
+<audio id="audioPlayer" controls style="display:none"></audio>
+
+</div>
+
+<div class="hint" id="hint">
+फाइल चुनते ही प्लेयर अपने-आप चलाने की कोशिश करेगा।
+</div>
+
+</main>
+
+<script>
+(() => {
+
+const videoPicker=document.getElementById('videoPicker');
+const audioPicker=document.getElementById('audioPicker');
+const videoPlayer=document.getElementById('videoPlayer');
+const audioPlayer=document.getElementById('audioPlayer');
+const status=document.getElementById('status');
+const hint=document.getElementById('hint');
+
+let activeUrl=null;
+let orientationLocked=false;
+let zoomMode=false;
+
+/* FULLSCREEN FUNCTIONS - LB SYSTEM */
+
+function enterVideoFullscreen(){
+
+ if(zoomMode)return;
+
+ zoomMode=true;
+ document.body.classList.add('video-landscape');
+
+ if(window.AndroidBridge &&
+    typeof window.AndroidBridge.setLandscape==="function"){
+
+  window.AndroidBridge.setLandscape(true);
+
+ }else{
+
+  try{
+   if(window.screen.orientation &&
+      window.screen.orientation.lock){
+
+    window.screen.orientation.lock('landscape')
+    .then(()=>{orientationLocked=true})
+    .catch(()=>{});
+
+   }
+  }catch(e){}
+ }
+}
+
+function exitVideoFullscreen(){
+
+ if(!zoomMode)return;
+
+ zoomMode=false;
+ document.body.classList.remove('video-landscape');
+
+ if(window.AndroidBridge &&
+    typeof window.AndroidBridge.setLandscape==="function"){
+
+  window.AndroidBridge.setLandscape(false);
+ }
+
+ try{
+  if(orientationLocked &&
+     window.screen.orientation &&
+     window.screen.orientation.unlock){
+
+   window.screen.orientation.unlock();
+  }
+ }catch(e){}
+
+ orientationLocked=false;
+}
+
+/* DETECT NATIVE FULLSCREEN */
+
+function checkFullscreen(){
+
+ const isFullscreen=
+  document.fullscreenElement===videoPlayer ||
+  document.webkitFullscreenElement===videoPlayer ||
+  videoPlayer.webkitDisplayingFullscreen===true;
+
+ if(isFullscreen){
+  enterVideoFullscreen();
+ }else if(zoomMode){
+  exitVideoFullscreen();
+ }
+}
+
+document.addEventListener('fullscreenchange',checkFullscreen);
+document.addEventListener('webkitfullscreenchange',checkFullscreen);
+
+videoPlayer.addEventListener('webkitbeginfullscreen',()=>{
+ enterVideoFullscreen();
+});
+
+videoPlayer.addEventListener('webkitendfullscreen',()=>{
+ exitVideoFullscreen();
+});
+
+/* ANDROID CALLBACK */
+
+window.exitZoomFromAndroid=()=>{
+ exitVideoFullscreen();
+};
+
+/* FILE CLEANUP */
+
+function releaseOldFile(){
+
+ if(activeUrl){
+  URL.revokeObjectURL(activeUrl);
+  activeUrl=null;
+ }
+
+ videoPlayer.pause();
+ audioPlayer.pause();
+
+ if(zoomMode){
+  exitVideoFullscreen();
+ }
+
+ videoPlayer.removeAttribute('src');
+ audioPlayer.removeAttribute('src');
+
+ videoPlayer.load();
+ audioPlayer.load();
+
+ videoPlayer.style.display='none';
+ audioPlayer.style.display='none';
+}
+
+/* VIDEO PICKER */
+
+document.getElementById('videoButton').addEventListener('click',()=>{
+ status.textContent='वीडियो गैलरी खुल रही है…';
+ videoPicker.click();
+});
+
+/* AUDIO PICKER */
+
+document.getElementById('audioButton').addEventListener('click',()=>{
+ status.textContent='MP3 / ऑडियो गैलरी खुल रही है…';
+ audioPicker.click();
+});
+
+/* VIDEO FILE */
+
+videoPicker.addEventListener('change',()=>{
+
+ const file=videoPicker.files && videoPicker.files[0];
+ videoPicker.value='';
+
+ if(!file){
+  status.textContent='कोई वीडियो नहीं चुना गया।';
+  return;
+ }
+
+ releaseOldFile();
+
+ activeUrl=URL.createObjectURL(file);
+ videoPlayer.src=activeUrl;
+ videoPlayer.style.display='block';
+
+ hint.style.display='none';
+ status.textContent='वीडियो: '+file.name;
+
+ videoPlayer.load();
+
+ const p=videoPlayer.play();
+
+ if(p&&p.catch){
+  p.catch(()=>{
+   status.textContent='वीडियो तैयार है। चलाने के लिए प्लेयर का ▶ दबाएँ।';
+  });
+ }
+});
+
+/* AUDIO FILE */
+
+audioPicker.addEventListener('change',()=>{
+
+ const file=audioPicker.files && audioPicker.files[0];
+ audioPicker.value='';
+
+ if(!file){
+  status.textContent='कोई MP3 नहीं चुना गया।';
+  return;
+ }
+
+ releaseOldFile();
+
+ activeUrl=URL.createObjectURL(file);
+ audioPlayer.src=activeUrl;
+ audioPlayer.style.display='block';
+
+ hint.style.display='none';
+ status.textContent='ऑडियो: '+file.name;
+
+ audioPlayer.load();
+
+ const p=audioPlayer.play();
+
+ if(p&&p.catch){
+  p.catch(()=>{
+   status.textContent='ऑडियो तैयार है। चलाने के लिए प्लेयर का ▶ दबाएँ।';
+  });
+ }
+});
+
+/* PLAYER STATUS */
+
+videoPlayer.addEventListener('play',()=>{
+ status.textContent='वीडियो चल रहा है';
+});
+
+videoPlayer.addEventListener('error',()=>{
+ if(videoPlayer.style.display==='block'){
+  status.textContent='यह वीडियो फाइल इस डिवाइस पर समर्थित नहीं है।';
+ }
+});
+
+audioPlayer.addEventListener('error',()=>{
+ if(audioPlayer.style.display==='block'){
+  status.textContent='यह ऑडियो फाइल इस डिवाइस पर समर्थित नहीं है। दूसरी MP3 चुनें।';
+ }
+});
+
+window.addEventListener('pagehide',()=>{
+ if(activeUrl)URL.revokeObjectURL(activeUrl);
+});
+
+})();
+</script>
+
+</body>
+</html>
