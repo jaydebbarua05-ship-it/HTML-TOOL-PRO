@@ -20,7 +20,6 @@ import android.view.WindowManager;
 import android.view.MotionEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.VideoView;
 import android.widget.MediaController;
@@ -31,7 +30,6 @@ import android.view.Gravity;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
-import java.net.URL;
 
 public class MainActivity extends Activity {
 
@@ -64,17 +62,13 @@ public class MainActivity extends Activity {
     private float touchDownY;
     private boolean fullscreenTouchStarted = false;
 
-    private final int touchSlop;
+    private final int touchSlop = 24;
 
     private static final String WEBSITE_URL =
             "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
 
     private static final String TRUSTED_HOST =
             "jaydebbarua05-ship-it.github.io";
-
-    public MainActivity() {
-        touchSlop = 24;
-    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -100,7 +94,7 @@ public class MainActivity extends Activity {
         mediaTitle.setTextColor(Color.WHITE);
         mediaTitle.setTextSize(18);
         mediaTitle.setGravity(Gravity.CENTER);
-        mediaTitle.setText("LB MEDIA PLAYER");
+        mediaTitle.setText("JAYDEB DIGITAL APPS");
         mediaTitle.setBackgroundColor(Color.BLACK);
 
         mediaContainer.addView(
@@ -165,7 +159,6 @@ public class MainActivity extends Activity {
 
         WebSettings settings = webView.getSettings();
 
-        // Chromium WebView settings
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
@@ -296,7 +289,6 @@ public class MainActivity extends Activity {
                 }
             }
 
-            // Native HTML video fullscreen
             @Override
             public void onShowCustomView(
                     View view,
@@ -352,13 +344,13 @@ public class MainActivity extends Activity {
                 hideCustomView();
             }
 
-            // This player does not need camera or microphone access.
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 request.deny();
             }
         });
 
+        // Download support
         webView.setDownloadListener((
                 url,
                 userAgent,
@@ -367,73 +359,115 @@ public class MainActivity extends Activity {
                 contentLength
         ) -> {
 
-            try {
-                if (url == null ||
-                        !(url.startsWith("https://") ||
-                                url.startsWith("http://"))) {
-
-                    showToast("Unsupported download link");
-                    return;
-                }
-
-                DownloadManager manager =
-                        (DownloadManager) getSystemService(
-                                Context.DOWNLOAD_SERVICE
-                        );
-
-                if (manager == null) {
-                    showToast("Download service unavailable");
-                    return;
-                }
-
-                DownloadManager.Request request =
-                        new DownloadManager.Request(Uri.parse(url));
-
-                String name = URLUtil.guessFileName(
-                        url,
-                        contentDisposition,
-                        mimeType
-                );
-
-                request.setTitle(name);
-                request.setDescription("Downloading...");
-
-                request.setNotificationVisibility(
-                        DownloadManager.Request
-                                .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                );
-
-                String cookies =
-                        CookieManager.getInstance().getCookie(url);
-
-                if (cookies != null) {
-                    request.addRequestHeader("Cookie", cookies);
-                }
-
-                if (userAgent != null) {
-                    request.addRequestHeader(
-                            "User-Agent",
-                            userAgent
-                    );
-                }
-
-                request.setDestinationInExternalPublicDir(
-                        Environment.DIRECTORY_DOWNLOADS,
-                        name
-                );
-
-                manager.enqueue(request);
-
-                showToast("Download started");
-
-            } catch (Exception e) {
-                showToast("Download failed");
-            }
+            startDownload(
+                    url,
+                    userAgent,
+                    contentDisposition,
+                    mimeType
+            );
         });
     }
 
-    // Activity-level touch detection.
-    // Video controls ke touch events ko consume nahi karta.
+    // =====================================
+    // ANDROID DOWNLOAD MANAGER
+    // =====================================
+
+    private void startDownload(
+            String url,
+            String userAgent,
+            String contentDisposition,
+            String mimeType
+    ) {
+
+        try {
+
+            if (url == null ||
+                    !(url.startsWith("https://") ||
+                            url.startsWith("http://"))) {
+
+                showToast("Invalid download link");
+                return;
+            }
+
+            DownloadManager manager =
+                    (DownloadManager) getSystemService(
+                            Context.DOWNLOAD_SERVICE
+                    );
+
+            if (manager == null) {
+                showToast("Download service unavailable");
+                return;
+            }
+
+            String fileName = URLUtil.guessFileName(
+                    url,
+                    contentDisposition,
+                    mimeType
+            );
+
+            fileName = sanitizeFileName(fileName);
+
+            DownloadManager.Request request =
+                    new DownloadManager.Request(Uri.parse(url));
+
+            request.setTitle(fileName);
+            request.setDescription(
+                    "Downloading from JAYDEB DIGITAL APPS"
+            );
+
+            request.setNotificationVisibility(
+                    DownloadManager.Request
+                            .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+            );
+
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(true);
+
+            if (mimeType != null && !mimeType.isEmpty()) {
+                request.setMimeType(mimeType);
+            }
+
+            if (userAgent != null && !userAgent.isEmpty()) {
+                request.addRequestHeader(
+                        "User-Agent",
+                        userAgent
+                );
+            }
+
+            String cookies =
+                    CookieManager.getInstance().getCookie(url);
+
+            if (cookies != null) {
+                request.addRequestHeader("Cookie", cookies);
+            }
+
+            request.addRequestHeader(
+                    "Referer",
+                    WEBSITE_URL
+            );
+
+            request.setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS,
+                    fileName
+            );
+
+            long downloadId = manager.enqueue(request);
+
+            if (downloadId > 0) {
+                showToast("Download started: " + fileName);
+            } else {
+                showToast("Download could not start");
+            }
+
+        } catch (Exception e) {
+            showToast("Download failed: " + e.getMessage());
+        }
+    }
+
+    // =====================================
+    // FULLSCREEN TOUCH CONTROL
+    // =====================================
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
 
@@ -478,7 +512,6 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(event);
     }
 
-    // Hide status and navigation bars in fullscreen.
     private void applySystemBarsMode() {
 
         View decor = getWindow().getDecorView();
@@ -513,7 +546,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Show navigation buttons while keeping status bar hidden.
     private void showSystemBarsMode() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -617,6 +649,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    // =====================================
+    // MEDIA PLAYER
+    // =====================================
+
     private void setupMediaPlayer() {
 
         mediaController = new MediaController(this);
@@ -679,6 +715,7 @@ public class MainActivity extends Activity {
     private void openMedia(Uri uri, String mimeType) {
 
         try {
+
             mediaTitle.setText(
                     mimeType.startsWith("audio/")
                             ? "LB MEDIA PLAYER - Audio"
@@ -707,9 +744,14 @@ public class MainActivity extends Activity {
         handleMediaIntent(intent);
     }
 
+    // =====================================
+    // URL NAVIGATION
+    // =====================================
+
     private boolean handleNavigation(String url) {
 
         try {
+
             Uri uri = Uri.parse(url);
 
             String scheme = uri.getScheme();
@@ -720,11 +762,30 @@ public class MainActivity extends Activity {
                 return false;
             }
 
+            // GitHub Release APK direct download
+            if (url.contains("/releases/download/") ||
+                    url.contains("/releases/latest/download/") ||
+                    (host != null &&
+                            (host.equalsIgnoreCase("objects.githubusercontent.com") ||
+                             host.equalsIgnoreCase("github-releases.githubusercontent.com")))) {
+
+                startDownload(
+                        url,
+                        webView.getSettings().getUserAgentString(),
+                        null,
+                        "application/vnd.android.package-archive"
+                );
+
+                return true;
+            }
+
+            // Keep own website inside app
             if ("https".equalsIgnoreCase(scheme) &&
                     TRUSTED_HOST.equalsIgnoreCase(host)) {
                 return false;
             }
 
+            // External links
             if ("http".equalsIgnoreCase(scheme) ||
                     "https".equalsIgnoreCase(scheme)) {
 
@@ -733,11 +794,7 @@ public class MainActivity extends Activity {
                         uri
                 );
 
-                try {
-                    startActivity(intent);
-                } catch (Exception e) {
-                    showToast("Cannot open external link");
-                }
+                startActivity(intent);
 
                 return true;
             }
@@ -745,9 +802,15 @@ public class MainActivity extends Activity {
             return true;
 
         } catch (Exception e) {
+
+            showToast("Unable to open link");
             return true;
         }
     }
+
+    // =====================================
+    // JAVASCRIPT FILE DOWNLOADER
+    // =====================================
 
     private class AndroidDownloader {
 
@@ -758,6 +821,7 @@ public class MainActivity extends Activity {
                 String mimeType) {
 
             try {
+
                 if (base64 == null || base64.isEmpty()) {
                     throw new Exception("Empty file data");
                 }
@@ -801,6 +865,7 @@ public class MainActivity extends Activity {
                 showToast("Download saved: " + safeName);
 
             } catch (Exception e) {
+
                 showToast("Download failed: " + e.getMessage());
             }
         }
@@ -862,6 +927,7 @@ public class MainActivity extends Activity {
         }
 
         try {
+
             OutputStream out =
                     getContentResolver().openOutputStream(uri);
 
@@ -927,6 +993,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    // =====================================
+    // TOAST
+    // =====================================
+
     private void showToast(String message) {
 
         runOnUiThread(() ->
@@ -937,6 +1007,10 @@ public class MainActivity extends Activity {
                 ).show()
         );
     }
+
+    // =====================================
+    // FILE PICKER RESULT
+    // =====================================
 
     @Override
     protected void onActivityResult(
@@ -966,6 +1040,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    // =====================================
+    // BACK BUTTON
+    // =====================================
+
     @Override
     public void onBackPressed() {
 
@@ -990,6 +1068,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    // =====================================
+    // DESTROY
+    // =====================================
+
     @Override
     protected void onDestroy() {
 
@@ -1003,7 +1085,6 @@ public class MainActivity extends Activity {
         }
 
         if (customView != null) {
-
             fullscreenContainer.removeView(customView);
             customView = null;
         }
