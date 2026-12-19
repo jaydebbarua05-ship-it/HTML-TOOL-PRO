@@ -1,0 +1,535 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1220">
+<title>HTML TOOL PRO</title>
+
+<style>
+:root{
+--bg:#0b1220;
+--panel:#121d30;
+--line:#293d59;
+--text:#e8f1ff;
+--muted:#9aacc5;
+--blue:#0ea5e9;
+}
+*{box-sizing:border-box}
+body{
+margin:0;padding:12px;
+background:radial-gradient(circle at top right,#173251 0,#0b1220 45%);
+font-family:Arial,sans-serif;color:var(--text)
+}
+.app{max-width:1000px;margin:auto}
+header{
+display:flex;align-items:center;justify-content:space-between;
+gap:12px;padding:17px;background:#111d30;
+border:1px solid var(--line);border-radius:16px;margin-bottom:14px
+}
+.brand{display:flex;align-items:center;gap:11px}
+.logo{
+width:45px;height:45px;border-radius:13px;
+background:linear-gradient(135deg,#0ea5e9,#2563eb);
+display:grid;place-items:center;font-size:24px
+}
+h1{font-size:20px;margin:0}
+.sub{font-size:12px;color:var(--muted);margin-top:5px}
+.ready{font-size:11px;color:#86efac;background:#123323;padding:7px 10px;border-radius:30px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+button{
+border:0;border-radius:10px;padding:12px;color:white;
+background:#087db8;font-weight:700;font-size:13px;cursor:pointer
+}
+.tab{background:#17263c;color:#b8c8dc;border:1px solid var(--line)}
+.tab.active{background:#075985;color:#fff;border-color:#0ea5e9}
+.panel{
+display:none;background:rgba(18,29,48,.97);
+border:1px solid var(--line);border-radius:16px;padding:16px
+}
+.panel.active{display:block}
+h2{font-size:18px;margin:0 0 12px}
+h3{font-size:14px;color:#a9dfff;margin:17px 0 9px}
+.hint{font-size:12px;color:var(--muted);line-height:1.5}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:11px 0}
+textarea,input[type=text],input[type=url]{
+width:100%;background:#080f1c;color:#e3f2ff;
+border:1px solid #344a67;border-radius:10px;
+padding:12px;font:14px Arial;outline:none
+}
+textarea{
+min-height:230px;resize:vertical;
+font-family:monospace;line-height:1.5
+}
+input:focus,textarea:focus{border-color:var(--blue)}
+.btn-green{background:#15803d}
+.btn-orange{background:#c2410c}
+.btn-gray{background:#334155}
+.btn-purple{background:#6d28d9}
+.full{width:100%;padding:14px}
+.filebox{
+display:block;background:#0c192b;
+border:1px dashed #4c6685;border-radius:12px;padding:14px
+}
+input[type=file]{
+display:block;width:100%;margin-top:10px;
+color:#cbd5e1;font-size:12px
+}
+.preview{
+width:100%;height:320px;background:#fff;
+border:1px solid #40516a;border-radius:11px
+}
+.card{
+background:#0d192b;border:1px solid var(--line);
+border-radius:13px;padding:14px;margin:12px 0
+}
+.choicegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.choice{
+display:block;background:#0d1a2d;border:1px solid #344a67;
+border-radius:12px;padding:13px;cursor:pointer;min-height:90px
+}
+.choice:has(input:checked){border:2px solid #0ea5e9;background:#10304a}
+.choice input{accent-color:#0ea5e9}
+.choice strong{display:block;font-size:13px;margin:8px 0 5px}
+.choice small{display:block;color:var(--muted);font-size:11px;line-height:1.4}
+.typegrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.typechoice{
+display:block;padding:14px;background:#0d1a2d;
+border:1px solid #344a67;border-radius:12px;cursor:pointer
+}
+.typechoice:has(input:checked){border:2px solid #0ea5e9;background:#10304a}
+.typechoice input{accent-color:#0ea5e9}
+.typechoice strong{margin-left:7px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field label{display:block;font-size:12px;color:#b9cbe0;margin-bottom:7px}
+.status{
+padding:11px;background:#091525;border:1px solid #263852;
+border-radius:10px;color:#86efac;font-size:12px;
+margin-top:12px;line-height:1.5
+}
+.note{
+padding:11px;background:#302416;border:1px solid #75502a;
+border-radius:10px;color:#fbd6a4;font-size:12px;
+line-height:1.5;margin:12px 0
+}
+footer{text-align:center;color:#71839d;font-size:11px;padding:20px}
+@media(max-width:620px){
+body{padding:8px}
+header{padding:13px}
+.choicegrid,.fields,.typegrid{grid-template-columns:1fr}
+.panel{padding:12px}
+.tabs button{font-size:11px;padding:10px 4px}
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header>
+<div class="brand">
+<div class="logo">⚡</div>
+<div>
+<h1>HTML TOOL PRO</h1>
+<div class="sub">HTML Editor • Text Converter • APK Builder</div>
+</div>
+</div>
+<span class="ready">● READY</span>
+</header>
+
+<nav class="tabs">
+<button class="tab active" onclick="showTab('viewer',this)">HTML Editor</button>
+<button class="tab" onclick="showTab('converter',this)">Text to HTML</button>
+<button class="tab" onclick="showTab('apk',this)">APK Builder</button>
+</nav>
+
+<section class="panel active" id="viewer">
+<h2>🧩 HTML Workspace</h2>
+
+<div class="row">
+<label class="filebox" style="flex:1">
+📂 Open HTML File
+<input id="htmlFile" type="file" accept=".html,.htm,text/html" onchange="openHtmlFile(this)">
+</label>
+<button class="btn-gray" onclick="loadSample()">Load Sample</button>
+</div>
+
+<h3>HTML Code Editor</h3>
+<textarea id="htmlCode" spellcheck="false" placeholder="Paste or write HTML code here..."></textarea>
+
+<div class="row">
+<button onclick="previewHTML()">▶ Run Preview</button>
+<button class="btn-green" onclick="copyText('htmlCode')">Copy Code</button>
+<button class="btn-orange" onclick="downloadText('htmlCode','my-website.html')">Download HTML</button>
+<button class="btn-gray" onclick="clearEditor()">Clear</button>
+</div>
+
+<h3>🌐 Live Preview</h3>
+<iframe class="preview" id="preview" title="HTML preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"></iframe>
+<div class="status" id="status">System ready ✓</div>
+</section>
+
+<section class="panel" id="converter">
+<h2>📝 Text to HTML</h2>
+<h3>Enter Your Text</h3>
+<textarea id="plainText" placeholder="Type your text here..."></textarea>
+
+<div class="row">
+<button onclick="convertText()">Convert to HTML</button>
+<button class="btn-gray" onclick="clearConverter()">Clear</button>
+</div>
+
+<h3>Converted HTML Code</h3>
+<textarea id="convertedCode" placeholder="Converted HTML appears here..."></textarea>
+
+<div class="row">
+<button class="btn-green" onclick="copyText('convertedCode')">Copy HTML</button>
+<button class="btn-orange" onclick="downloadText('convertedCode','converted-file.html')">Download HTML</button>
+<button class="btn-purple" onclick="previewConverted()">Preview</button>
+</div>
+
+<h3>HTML Preview</h3>
+<iframe class="preview" id="textPreview" title="Converted HTML preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"></iframe>
+</section>
+
+<section class="panel" id="apk">
+<h2>📦 Create Android App</h2>
+<p class="hint">Choose where your app content comes from, then select the app type.</p>
+
+<div class="card">
+<h3>1. Select Build Mode</h3>
+
+<div class="choicegrid">
+<label class="choice">
+<input type="radio" name="buildMode" value="website_zip" checked onchange="updateMode()">
+<strong>📦 Complete Website ZIP</strong>
+<small>Upload your full website ZIP with HTML, CSS, JavaScript and images.</small>
+</label>
+
+<label class="choice">
+<input type="radio" name="buildMode" value="html" onchange="updateMode()">
+<strong>📄 Single HTML File</strong>
+<small>Upload one HTML file to create the app.</small>
+</label>
+
+<label class="choice">
+<input type="radio" name="buildMode" value="url" onchange="updateMode()">
+<strong>🌐 Website URL</strong>
+<small>Enter the address of your online website.</small>
+</label>
+</div>
+
+<div id="zipInput" style="margin-top:13px">
+<label class="filebox">
+Select Website ZIP File
+<input id="websiteZip" type="file" accept=".zip,application/zip,application/x-zip-compressed">
+</label>
+<p class="hint">ZIP should contain index.html in its root or one top-level folder.</p>
+</div>
+
+<div id="htmlInput" style="display:none;margin-top:13px">
+<label class="filebox">
+Select Single HTML File
+<input id="singleHtml" type="file" accept=".html,.htm,text/html">
+</label>
+</div>
+
+<div id="urlInput" style="display:none;margin-top:13px">
+<label class="field">
+<span class="hint">Website URL</span>
+<input id="websiteUrl" type="url" placeholder="https://example.com">
+</label>
+</div>
+</div>
+
+<div class="card">
+<h3>2. Select App Type</h3>
+<div class="typegrid">
+<label class="typechoice">
+<input type="radio" name="appType" value="normal" checked>
+<strong>📱 Normal App</strong>
+<small class="hint">For app-style use and local website content.</small>
+</label>
+<label class="typechoice">
+<input type="radio" name="appType" value="website">
+<strong>🌍 Website App</strong>
+<small class="hint">For opening and using an online website.</small>
+</label>
+</div>
+</div>
+
+<div class="card">
+<h3>3. App Details</h3>
+<div class="fields">
+<div class="field">
+<label for="appName">App Name</label>
+<input id="appName" type="text" maxlength="40" value="My HTML App">
+</div>
+<div class="field">
+<label for="packageName">Package Name</label>
+<input id="packageName" type="text" value="com.example.myhtmlapp">
+</div>
+<div class="field">
+<label for="appVersion">Version</label>
+<input id="appVersion" type="text" value="1.0.0">
+</div>
+<div class="field">
+<label for="appIcon">App Icon (PNG)</label>
+<input id="appIcon" type="file" accept="image/png">
+</div>
+</div>
+<p class="hint" id="iconName" style="margin-top:8px">No icon selected</p>
+</div>
+
+<div class="note">
+APK Builder requires the connected Cloudflare Worker and GitHub Actions workflow. This interface does not claim a fake build success.
+</div>
+
+<button class="full" onclick="startBuild()">⚙️ Build APK</button>
+<div class="status" id="buildStatus">Ready. Select a build mode and enter app details.</div>
+</section>
+
+<footer>HTML TOOL PRO © 2026 • Mobile & Desktop</footer>
+</div>
+
+<script>
+
+const sample=`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Page</title>
+</head>
+<body>
+<h1>Hello World!</h1>
+<p>Welcome to HTML TOOL PRO.</p>
+</body>
+</html>`;
+
+function showTab(id,btn){
+document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+document.getElementById(id).classList.add('active');
+btn.classList.add('active');
+}
+
+function setStatus(t){
+document.getElementById('status').textContent=t;
+}
+
+function previewHTML(){
+document.getElementById('preview').srcdoc=
+document.getElementById('htmlCode').value;
+setStatus('Preview updated ✓');
+}
+
+function loadSample(){
+document.getElementById('htmlCode').value=sample;
+previewHTML();
+}
+
+function openHtmlFile(input){
+const f=input.files[0];
+if(!f)return;
+const r=new FileReader();
+r.onload=()=>{
+document.getElementById('htmlCode').value=r.result;
+previewHTML();
+setStatus('Opened: '+f.name);
+};
+r.readAsText(f);
+}
+
+function escapeHTML(s){
+return s.replace(/&/g,'&amp;')
+.replace(/</g,'&lt;')
+.replace(/>/g,'&gt;')
+.replace(/"/g,'&quot;')
+.replace(/'/g,'&#39;');
+}
+
+/* TEXT TO HTML */
+
+function convertText(){
+const t=document.getElementById('plainText').value;
+if(!t.trim()){
+setStatus('Please enter text first.');
+return;
+}
+
+const html='<!DOCTYPE html>\n<html lang="en">\n<head>\n'+
+'<meta charset="UTF-8">\n'+
+'<meta name="viewport" content="width=device-width,initial-scale=1">\n'+
+'<title>My HTML Page</title>\n</head>\n<body>\n<p>'+
+escapeHTML(t).replace(/\r\n|\r|\n/g,'<br>')+
+'</p>\n</body>\n</html>';
+
+document.getElementById('convertedCode').value=html;
+document.getElementById('textPreview').srcdoc=html;
+setStatus('HTML converted successfully ✓');
+}
+
+function previewConverted(){
+const c=document.getElementById('convertedCode').value;
+if(!c.trim()){
+setStatus('No HTML code found.');
+return;
+}
+document.getElementById('textPreview').srcdoc=c;
+}
+
+async function copyText(id){
+const el=document.getElementById(id);
+if(!el.value.trim()){
+setStatus('Nothing to copy.');
+return;
+}
+try{
+await navigator.clipboard.writeText(el.value);
+setStatus('Copied successfully ✓');
+}catch(e){
+el.focus();
+el.select();
+setStatus('Select the text and copy manually.');
+}
+}
+
+/* ANDROID + BROWSER HTML DOWNLOAD */
+
+function downloadText(id,name){
+
+const v=document.getElementById(id).value;
+
+if(!v.trim()){
+setStatus('Nothing to download.');
+return;
+}
+
+try{
+
+// Android WebView JavaScript bridge
+if(window.AndroidDownload &&
+typeof window.AndroidDownload.saveFile==='function'){
+
+window.AndroidDownload.saveFile(
+name,
+v,
+'text/html'
+);
+
+setStatus('Download requested. Check Downloads folder.');
+return;
+}
+
+// Browser download
+const blob=new Blob(
+[v],
+{type:'text/html;charset=utf-8'}
+);
+
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+
+a.href=url;
+a.download=name;
+
+document.body.appendChild(a);
+a.click();
+a.remove();
+
+setTimeout(()=>URL.revokeObjectURL(url),60000);
+
+setStatus('Download started ✓');
+
+}catch(e){
+setStatus('Download failed: '+e.message);
+}
+}
+
+function clearEditor(){
+document.getElementById('htmlCode').value='';
+document.getElementById('preview').srcdoc='';
+setStatus('Editor cleared.');
+}
+
+function clearConverter(){
+['plainText','convertedCode'].forEach(id=>{
+document.getElementById(id).value='';
+});
+document.getElementById('textPreview').srcdoc='';
+setStatus('Converter cleared.');
+}
+
+function updateMode(){
+const mode=document.querySelector('input[name="buildMode"]:checked').value;
+
+document.getElementById('zipInput').style.display=
+mode==='website_zip'?'block':'none';
+
+document.getElementById('htmlInput').style.display=
+mode==='html'?'block':'none';
+
+document.getElementById('urlInput').style.display=
+mode==='url'?'block':'none';
+}
+
+document.getElementById('appIcon').addEventListener('change',e=>{
+document.getElementById('iconName').textContent=
+e.target.files[0]?e.target.files[0].name:'No icon selected';
+});
+
+function startBuild(){
+
+const mode=document.querySelector('input[name="buildMode"]:checked').value;
+const appType=document.querySelector('input[name="appType"]:checked').value;
+
+const name=document.getElementById('appName').value.trim();
+const pkg=document.getElementById('packageName').value.trim();
+const version=document.getElementById('appVersion').value.trim();
+
+const out=document.getElementById('buildStatus');
+
+if(!name||!pkg||!version){
+out.textContent='Please complete App Name, Package Name and Version.';
+return;
+}
+
+if(!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(pkg)){
+out.textContent='Package Name format is invalid.';
+return;
+}
+
+if(mode==='website_zip'&&!document.getElementById('websiteZip').files.length){
+out.textContent='Please select your Website ZIP file.';
+return;
+}
+
+if(mode==='html'&&!document.getElementById('singleHtml').files.length){
+out.textContent='Please select your HTML file.';
+return;
+}
+
+if(mode==='url'){
+const u=document.getElementById('websiteUrl').value.trim();
+try{
+const parsed=new URL(u);
+if(!['http:','https:'].includes(parsed.protocol))throw 0;
+}catch(e){
+out.textContent='Please enter a valid http:// or https:// website URL.';
+return;
+}
+}
+
+out.textContent=
+'Selections are valid. Backend connection is required to start APK build. Mode: '+
+mode+' | App Type: '+appType+'.';
+}
+
+document.getElementById('htmlCode').value=sample;
+previewHTML();
+
+</script>
+</body>
+</html>
