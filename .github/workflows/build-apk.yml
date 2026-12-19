@@ -318,9 +318,6 @@ jobs:
 
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <uses-permission
-                  android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-                  android:maxSdkVersion="28"/>
 
               <application
                   android:label="{safe_app_name}"
@@ -339,7 +336,6 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
 
-                      <!-- HTML MIME support -->
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -354,11 +350,9 @@ jobs:
                           <data android:mimeType="application/xhtml+xml"/>
                       </intent-filter>
 
-                      <!-- ZIP MIME support -->
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
-                          <category android:name="android.intent.category.BROWSABLE"/>
                           <data android:mimeType="application/zip"/>
                       </intent-filter>
 
@@ -368,7 +362,6 @@ jobs:
                           <data android:mimeType="application/x-zip-compressed"/>
                       </intent-filter>
 
-                      <!-- Shared HTML and ZIP files -->
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -381,7 +374,6 @@ jobs:
                           <data android:mimeType="application/zip"/>
                       </intent-filter>
 
-                      <!-- HTML extension fallback -->
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -406,7 +398,6 @@ jobs:
                           <data android:scheme="file" android:pathPattern=".*\\.htm"/>
                       </intent-filter>
 
-                      <!-- ZIP extension fallback -->
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -433,14 +424,12 @@ jobs:
           package __PACKAGE__;
 
           import android.app.Activity;
-          import android.app.DownloadManager;
           import android.content.Intent;
           import android.content.pm.PackageManager;
           import android.database.Cursor;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
-          import android.os.Environment;
           import android.provider.OpenableColumns;
           import android.view.View;
           import android.view.WindowManager;
@@ -451,6 +440,8 @@ jobs:
           import android.widget.Toast;
 
           import java.io.*;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
           import java.util.Locale;
           import java.util.zip.ZipEntry;
           import java.util.zip.ZipInputStream;
@@ -458,27 +449,29 @@ jobs:
           public class MainActivity extends Activity {
 
               private WebView web;
-              private DownloadManager downloadManager;
 
-              private String pendingDownloadUrl;
-              private String pendingDownloadUserAgent;
-              private String pendingDownloadContentDisposition;
-              private String pendingDownloadMimeType;
-
-              private static final int STORAGE_PERMISSION_REQUEST = 1002;
               private static final int FILE_REQUEST = 1001;
+              private static final int CREATE_DOWNLOAD_FILE = 2001;
 
               private static final long MAX_ZIP_TOTAL = 100L * 1024 * 1024;
               private static final long MAX_ZIP_ENTRY = 20L * 1024 * 1024;
               private static final int MAX_ZIP_ENTRIES = 1500;
               private static final long MAX_HTML_SIZE = 20L * 1024 * 1024;
+              private static final long MAX_BLOB_SIZE = 8L * 1024 * 1024;
+              private static final long MAX_HTTP_DOWNLOAD = 100L * 1024 * 1024;
 
               private ValueCallback<Uri[]> fileCallback;
+
+              private String pendingDownloadUrl;
+              private String pendingDownloadUserAgent;
+              private String pendingDownloadMimeType;
+              private String pendingDownloadCookie;
+              private String pendingDownloadName;
+              private byte[] pendingDownloadBytes;
 
               private View fullscreenView;
               private WebChromeClient.CustomViewCallback fullscreenCallback;
               private FrameLayout root, fullscreenContainer;
-
               private int previousSystemUiVisibility;
 
               @Override
@@ -500,6 +493,7 @@ jobs:
                       fullscreenContainer,
                       new FrameLayout.LayoutParams(-1, -1)
                   );
+
                   setContentView(root);
 
                   WebSettings s = web.getSettings();
@@ -517,7 +511,18 @@ jobs:
                       );
                   }
 
-                  web.setWebViewClient(new WebViewClient());
+                  web.addJavascriptInterface(
+                      new DownloadBridge(),
+                      "AndroidDownload"
+                  );
+
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public void onPageFinished(WebView view, String url) {
+                          super.onPageFinished(view, url);
+                          installDownloadScript(view);
+                      }
+                  });
 
                   web.setWebChromeClient(new WebChromeClient() {
 
@@ -547,14 +552,13 @@ jobs:
                               );
 
                               try {
-                                  startActivityForResult(
-                                      intent, FILE_REQUEST
-                                  );
+                                  startActivityForResult(intent, FILE_REQUEST);
                               } catch (Exception ex) {
                                   fileCallback.onReceiveValue(null);
                                   fileCallback = null;
                               }
                           }
+
                           return true;
                       }
 
@@ -595,51 +599,309 @@ jobs:
                       }
                   });
 
-                  downloadManager = (DownloadManager)
-                      getSystemService(DOWNLOAD_SERVICE);
-
                   web.setDownloadListener(
                       (url, userAgent, contentDisposition, mimeType, length) -> {
-                          if (url == null ||
-                              !(url.startsWith("http://") ||
-                                url.startsWith("https://"))) {
-                              Toast.makeText(
-                                  this,
-                                  "This download link is not supported.",
-                                  Toast.LENGTH_LONG
-                              ).show();
-                              return;
-                          }
+                          if (url == null) return;
 
-                          if (Build.VERSION.SDK_INT <= 28 &&
-                              checkSelfPermission(
-                                  android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                              ) != PackageManager.PERMISSION_GRANTED) {
+                          if (url.startsWith("http://") ||
+                              url.startsWith("https://")) {
 
                               pendingDownloadUrl = url;
                               pendingDownloadUserAgent = userAgent;
-                              pendingDownloadContentDisposition =
-                                  contentDisposition;
                               pendingDownloadMimeType = mimeType;
+                              pendingDownloadCookie =
+                                  CookieManager.getInstance().getCookie(url);
 
-                              requestPermissions(
-                                  new String[]{
-                                      android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                  },
-                                  STORAGE_PERMISSION_REQUEST
+                              pendingDownloadName = URLUtil.guessFileName(
+                                  url, contentDisposition, mimeType
                               );
-                              return;
-                          }
 
-                          startFileDownload(
-                              url, userAgent, contentDisposition, mimeType
-                          );
+                              pendingDownloadBytes = null;
+                              openSaveDialog();
+
+                          } else {
+                              Toast.makeText(
+                                  this,
+                                  "Use the download button on the page for this file.",
+                                  Toast.LENGTH_LONG
+                              ).show();
+                          }
                       }
                   );
 
                   if (!handleIncomingFile(getIntent())) {
                       loadStartPage();
                   }
+              }
+
+              private class DownloadBridge {
+
+                  @JavascriptInterface
+                  public void saveBase64File(
+                      String base64,
+                      String fileName,
+                      String mimeType
+                  ) {
+                      try {
+                          if (base64 == null ||
+                              base64.length() > 12 * 1024 * 1024) {
+                              throw new IOException("File is too large");
+                          }
+
+                          byte[] bytes = android.util.Base64.decode(
+                              base64,
+                              android.util.Base64.DEFAULT
+                          );
+
+                          if (bytes.length > MAX_BLOB_SIZE) {
+                              throw new IOException("File is too large");
+                          }
+
+                          runOnUiThread(() -> {
+                              pendingDownloadBytes = bytes;
+                              pendingDownloadUrl = null;
+                              pendingDownloadName =
+                                  safeFileName(fileName);
+                              pendingDownloadMimeType =
+                                  mimeType == null || mimeType.isEmpty()
+                                      ? "application/octet-stream"
+                                      : mimeType;
+
+                              openSaveDialog();
+                          });
+
+                      } catch (Exception e) {
+                          runOnUiThread(() ->
+                              Toast.makeText(
+                                  MainActivity.this,
+                                  "Download failed: " + e.getMessage(),
+                                  Toast.LENGTH_LONG
+                              ).show()
+                          );
+                      }
+                  }
+              }
+
+              private String safeFileName(String name) {
+                  if (name == null || name.trim().isEmpty()) {
+                      return "download";
+                  }
+
+                  String safe = new File(name).getName();
+                  safe = safe.replaceAll("[\\\\/:*?\"<>|]", "_");
+
+                  if (safe.length() > 150) {
+                      safe = safe.substring(0, 150);
+                  }
+
+                  return safe.isEmpty() ? "download" : safe;
+              }
+
+              private void installDownloadScript(WebView view) {
+                  String script =
+                      "(function() {" +
+                      "if(window.__androidDownloadInstalled) return;" +
+                      "window.__androidDownloadInstalled = true;" +
+
+                      "document.addEventListener('click', function(e) {" +
+                      "var a = e.target.closest('a[download]');" +
+                      "if(!a) return;" +
+
+                      "var href = a.href || '';" +
+                      "if(!href.startsWith('blob:') && " +
+                      "!href.startsWith('data:')) return;" +
+
+                      "e.preventDefault();" +
+                      "e.stopImmediatePropagation();" +
+
+                      "fetch(href).then(function(r) {" +
+                      "return r.blob();" +
+                      "}).then(function(blob) {" +
+
+                      "if(blob.size > 8388608) {" +
+                      "alert('File is larger than the supported 8 MB limit.');" +
+                      "return;" +
+                      "}" +
+
+                      "var reader = new FileReader();" +
+                      "reader.onload = function() {" +
+                      "var result = reader.result;" +
+                      "var base64 = result.substring(result.indexOf(',') + 1);" +
+                      "AndroidDownload.saveBase64File(" +
+                      "base64," +
+                      "a.download || 'download'," +
+                      "blob.type || 'application/octet-stream'" +
+                      ");" +
+                      "};" +
+                      "reader.readAsDataURL(blob);" +
+                      "}).catch(function() {" +
+                      "alert('Could not prepare this download.');" +
+                      "});" +
+                      "}, true);" +
+                      "})();";
+
+                  view.evaluateJavascript(script, null);
+              }
+
+              private void openSaveDialog() {
+                  try {
+                      Intent intent = new Intent(
+                          Intent.ACTION_CREATE_DOCUMENT
+                      );
+
+                      intent.addCategory(Intent.CATEGORY_OPENABLE);
+
+                      intent.setType(
+                          pendingDownloadMimeType == null ||
+                          pendingDownloadMimeType.isEmpty()
+                              ? "*/*"
+                              : pendingDownloadMimeType
+                      );
+
+                      intent.putExtra(
+                          Intent.EXTRA_TITLE,
+                          safeFileName(pendingDownloadName)
+                      );
+
+                      intent.addFlags(
+                          Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                          Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                      );
+
+                      startActivityForResult(
+                          intent,
+                          CREATE_DOWNLOAD_FILE
+                      );
+
+                  } catch (Exception e) {
+                      Toast.makeText(
+                          this,
+                          "Cannot open Save As",
+                          Toast.LENGTH_LONG
+                      ).show();
+                      clearPendingDownload();
+                  }
+              }
+
+              private void saveDownloadedFile(Uri uri) {
+                  final String url = pendingDownloadUrl;
+                  final String userAgent = pendingDownloadUserAgent;
+                  final String cookie = pendingDownloadCookie;
+                  final byte[] bytes = pendingDownloadBytes;
+
+                  pendingDownloadUrl = null;
+                  pendingDownloadBytes = null;
+
+                  new Thread(() -> {
+                      HttpURLConnection connection = null;
+
+                      try {
+                          OutputStream output =
+                              getContentResolver().openOutputStream(uri);
+
+                          if (output == null) {
+                              throw new IOException("Cannot open destination");
+                          }
+
+                          try (OutputStream out = output) {
+
+                              if (bytes != null) {
+                                  out.write(bytes);
+
+                              } else if (url != null) {
+
+                                  URL source = new URL(url);
+
+                                  connection = (HttpURLConnection)
+                                      source.openConnection();
+
+                                  connection.setConnectTimeout(20000);
+                                  connection.setReadTimeout(30000);
+                                  connection.setInstanceFollowRedirects(true);
+
+                                  if (userAgent != null &&
+                                      !userAgent.isEmpty()) {
+                                      connection.setRequestProperty(
+                                          "User-Agent", userAgent
+                                      );
+                                  }
+
+                                  if (cookie != null && !cookie.isEmpty()) {
+                                      connection.setRequestProperty(
+                                          "Cookie", cookie
+                                      );
+                                  }
+
+                                  connection.connect();
+
+                                  int response =
+                                      connection.getResponseCode();
+
+                                  if (response < 200 || response >= 300) {
+                                      throw new IOException(
+                                          "Server response: " + response
+                                      );
+                                  }
+
+                                  try (InputStream input =
+                                           connection.getInputStream()) {
+
+                                      byte[] buffer = new byte[8192];
+                                      int count;
+                                      long total = 0;
+
+                                      while ((count = input.read(buffer)) != -1) {
+                                          total += count;
+
+                                          if (total > MAX_HTTP_DOWNLOAD) {
+                                              throw new IOException(
+                                                  "Download exceeds 100 MB limit"
+                                              );
+                                          }
+
+                                          out.write(buffer, 0, count);
+                                      }
+                                  }
+
+                              } else {
+                                  throw new IOException("No download data");
+                              }
+                          }
+
+                          runOnUiThread(() ->
+                              Toast.makeText(
+                                  MainActivity.this,
+                                  "File saved successfully",
+                                  Toast.LENGTH_LONG
+                              ).show()
+                          );
+
+                      } catch (Exception e) {
+                          runOnUiThread(() ->
+                              Toast.makeText(
+                                  MainActivity.this,
+                                  "Save failed: " + e.getMessage(),
+                                  Toast.LENGTH_LONG
+                              ).show()
+                          );
+
+                      } finally {
+                          if (connection != null) {
+                              connection.disconnect();
+                          }
+                          clearPendingDownload();
+                      }
+
+                  }).start();
+              }
+
+              private void clearPendingDownload() {
+                  pendingDownloadUrl = null;
+                  pendingDownloadUserAgent = null;
+                  pendingDownloadMimeType = null;
+                  pendingDownloadCookie = null;
+                  pendingDownloadName = null;
+                  pendingDownloadBytes = null;
               }
 
               private void loadStartPage() {
@@ -761,6 +1023,7 @@ jobs:
                           "Unsupported file. Select HTML or ZIP.",
                           Toast.LENGTH_LONG
                       ).show();
+
                       return true;
 
                   } catch (Exception e) {
@@ -787,6 +1050,7 @@ jobs:
                   }
 
                   String safeName = new File(name).getName();
+
                   if (!safeName.toLowerCase(Locale.ROOT).endsWith(".html") &&
                       !safeName.toLowerCase(Locale.ROOT).endsWith(".htm")) {
                       safeName = "imported.html";
@@ -974,110 +1238,6 @@ jobs:
                   }
               }
 
-              private void startFileDownload(
-                  String url,
-                  String userAgent,
-                  String contentDisposition,
-                  String mimeType
-              ) {
-                  try {
-                      String fileName = URLUtil.guessFileName(
-                          url, contentDisposition, mimeType
-                      );
-
-                      if (fileName == null || fileName.trim().isEmpty()) {
-                          fileName = "download";
-                      }
-
-                      DownloadManager.Request request =
-                          new DownloadManager.Request(Uri.parse(url));
-
-                      String cookie =
-                          CookieManager.getInstance().getCookie(url);
-
-                      if (cookie != null && !cookie.isEmpty()) {
-                          request.addRequestHeader("Cookie", cookie);
-                      }
-
-                      if (userAgent != null && !userAgent.isEmpty()) {
-                          request.addRequestHeader("User-Agent", userAgent);
-                      }
-
-                      request.setTitle(fileName);
-                      request.setDescription(
-                          "Downloading from JAYDEB DIGITAL APPS"
-                      );
-
-                      request.setNotificationVisibility(
-                          DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                      );
-
-                      if (mimeType != null && !mimeType.isEmpty()) {
-                          request.setMimeType(mimeType);
-                      }
-
-                      request.setAllowedOverMetered(true);
-                      request.setAllowedOverRoaming(true);
-
-                      request.setDestinationInExternalPublicDir(
-                          Environment.DIRECTORY_DOWNLOADS,
-                          fileName
-                      );
-
-                      downloadManager.enqueue(request);
-
-                      Toast.makeText(
-                          this,
-                          "Download started: " + fileName,
-                          Toast.LENGTH_LONG
-                      ).show();
-
-                  } catch (Exception e) {
-                      Toast.makeText(
-                          this,
-                          "Download could not start: " + e.getMessage(),
-                          Toast.LENGTH_LONG
-                      ).show();
-                  }
-              }
-
-              @Override
-              public void onRequestPermissionsResult(
-                  int requestCode,
-                  String[] permissions,
-                  int[] grantResults
-              ) {
-                  super.onRequestPermissionsResult(
-                      requestCode, permissions, grantResults
-                  );
-
-                  if (requestCode == STORAGE_PERMISSION_REQUEST) {
-                      if (grantResults.length > 0 &&
-                          grantResults[0] == PackageManager.PERMISSION_GRANTED &&
-                          pendingDownloadUrl != null) {
-
-                          startFileDownload(
-                              pendingDownloadUrl,
-                              pendingDownloadUserAgent,
-                              pendingDownloadContentDisposition,
-                              pendingDownloadMimeType
-                          );
-
-                      } else {
-                          Toast.makeText(
-                              this,
-                              "Storage permission is required to save downloads.",
-                              Toast.LENGTH_LONG
-                          ).show();
-                      }
-
-                      pendingDownloadUrl = null;
-                      pendingDownloadUserAgent = null;
-                      pendingDownloadContentDisposition = null;
-                      pendingDownloadMimeType = null;
-                  }
-              }
-
               private void enterImmersiveMode() {
                   if (Build.VERSION.SDK_INT >= 30) {
                       WindowInsetsController controller =
@@ -1146,9 +1306,18 @@ jobs:
                   int resultCode,
                   Intent data
               ) {
-                  super.onActivityResult(
-                      requestCode, resultCode, data
-                  );
+                  super.onActivityResult(requestCode, resultCode, data);
+
+                  if (requestCode == CREATE_DOWNLOAD_FILE) {
+                      if (resultCode == RESULT_OK &&
+                          data != null &&
+                          data.getData() != null) {
+                          saveDownloadedFile(data.getData());
+                      } else {
+                          clearPendingDownload();
+                      }
+                      return;
+                  }
 
                   if (requestCode == FILE_REQUEST && fileCallback != null) {
                       Uri[] results = null;
