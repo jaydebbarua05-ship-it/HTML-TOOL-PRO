@@ -108,8 +108,8 @@ jobs:
           WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           python3 - <<'PY'
-          import os, re, shutil, zipfile
-          from pathlib import Path
+          import os, re, shutil, zipfile, stat
+          from pathlib import Path, PurePosixPath
           from xml.sax.saxutils import escape
           from PIL import Image, ImageOps
 
@@ -148,16 +148,61 @@ jobs:
 
               with zipfile.ZipFile(archive) as z:
                   for item in z.infolist():
-                      p = Path(item.filename)
-                      if p.is_absolute() or ".." in p.parts:
-                          raise SystemExit("Unsafe ZIP path")
-                  z.extractall(temp)
+                      name = item.filename.replace("\\", "/")
+                      p = PurePosixPath(name)
+                      mode = item.external_attr >> 16
 
-              candidates = sorted(temp.rglob("index.html"))
+                      if (
+                          p.is_absolute()
+                          or ".." in p.parts
+                          or re.match(r"^[A-Za-z]:", name)
+                          or stat.S_ISLNK(mode)
+                      ):
+                          raise SystemExit("Unsafe ZIP entry")
+
+                      target = (temp / Path(*p.parts)).resolve()
+                      if not target.is_relative_to(temp.resolve()):
+                          raise SystemExit("Unsafe ZIP destination")
+
+                      if item.file_size > 20 * 1024 * 1024:
+                          raise SystemExit("ZIP entry too large")
+
+                  total = 0
+                  count = 0
+
+                  for item in z.infolist():
+                      count += 1
+                      if count > 1500:
+                          raise SystemExit("Too many ZIP entries")
+
+                      total += item.file_size
+                      if total > 100 * 1024 * 1024:
+                          raise SystemExit("ZIP expanded size too large")
+
+                      name = item.filename.replace("\\", "/")
+                      p = PurePosixPath(name)
+                      dest = (temp / Path(*p.parts)).resolve()
+
+                      if not dest.is_relative_to(temp.resolve()):
+                          raise SystemExit("Unsafe ZIP destination")
+
+                      if item.is_dir():
+                          dest.mkdir(parents=True, exist_ok=True)
+                      else:
+                          dest.parent.mkdir(parents=True, exist_ok=True)
+                          with z.open(item) as src, open(dest, "wb") as dst:
+                              shutil.copyfileobj(src, dst)
+
+              candidates = sorted(
+                  temp.rglob("index.html"),
+                  key=lambda p: (len(p.parts), str(p).lower())
+              )
+
               if not candidates:
                   raise SystemExit("ZIP must contain index.html")
 
               root = candidates[0].parent
+
               for item in root.iterdir():
                   dest = assets / item.name
                   if item.is_dir():
@@ -294,7 +339,7 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
 
-                      <!-- Open HTML files from Android Open With -->
+                      <!-- HTML MIME support -->
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -309,7 +354,34 @@ jobs:
                           <data android:mimeType="application/xhtml+xml"/>
                       </intent-filter>
 
-                      <!-- HTML extension fallback for file/content providers -->
+                      <!-- ZIP MIME support -->
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <category android:name="android.intent.category.BROWSABLE"/>
+                          <data android:mimeType="application/zip"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/x-zip-compressed"/>
+                      </intent-filter>
+
+                      <!-- Shared HTML and ZIP files -->
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="text/html"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/zip"/>
+                      </intent-filter>
+
+                      <!-- HTML extension fallback -->
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -334,6 +406,19 @@ jobs:
                           <data android:scheme="file" android:pathPattern=".*\\.htm"/>
                       </intent-filter>
 
+                      <!-- ZIP extension fallback -->
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:scheme="content" android:host="*" android:pathPattern=".*\\.zip"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:scheme="file" android:pathPattern=".*\\.zip"/>
+                      </intent-filter>
+
                   </activity>
               </application>
           </manifest>
@@ -351,10 +436,12 @@ jobs:
           import android.app.DownloadManager;
           import android.content.Intent;
           import android.content.pm.PackageManager;
+          import android.database.Cursor;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
           import android.os.Environment;
+          import android.provider.OpenableColumns;
           import android.view.View;
           import android.view.WindowManager;
           import android.view.WindowInsets;
@@ -363,9 +450,10 @@ jobs:
           import android.widget.FrameLayout;
           import android.widget.Toast;
 
-          import java.io.InputStream;
-          import java.io.ByteArrayOutputStream;
-          import java.nio.charset.StandardCharsets;
+          import java.io.*;
+          import java.util.Locale;
+          import java.util.zip.ZipEntry;
+          import java.util.zip.ZipInputStream;
 
           public class MainActivity extends Activity {
 
@@ -379,6 +467,11 @@ jobs:
 
               private static final int STORAGE_PERMISSION_REQUEST = 1002;
               private static final int FILE_REQUEST = 1001;
+
+              private static final long MAX_ZIP_TOTAL = 100L * 1024 * 1024;
+              private static final long MAX_ZIP_ENTRY = 20L * 1024 * 1024;
+              private static final int MAX_ZIP_ENTRIES = 1500;
+              private static final long MAX_HTML_SIZE = 20L * 1024 * 1024;
 
               private ValueCallback<Uri[]> fileCallback;
 
@@ -544,17 +637,16 @@ jobs:
                       }
                   );
 
-                  // First try to open an HTML file shared from another app.
-                  if (!handleIncomingHtml(getIntent())) {
+                  if (!handleIncomingFile(getIntent())) {
                       loadStartPage();
                   }
               }
 
               private void loadStartPage() {
                   try {
-                      java.io.BufferedReader reader =
-                          new java.io.BufferedReader(
-                              new java.io.InputStreamReader(
+                      BufferedReader reader =
+                          new BufferedReader(
+                              new InputStreamReader(
                                   getAssets().open("start_url.txt")
                               )
                           );
@@ -573,8 +665,57 @@ jobs:
                   }
               }
 
-              // Receives HTML files opened through Android Open With.
-              private boolean handleIncomingHtml(Intent intent) {
+              private String getFileName(Uri uri) {
+                  String name = null;
+
+                  try {
+                      Cursor cursor = getContentResolver().query(
+                          uri,
+                          new String[]{OpenableColumns.DISPLAY_NAME},
+                          null,
+                          null,
+                          null
+                      );
+
+                      if (cursor != null) {
+                          if (cursor.moveToFirst()) {
+                              name = cursor.getString(0);
+                          }
+                          cursor.close();
+                      }
+                  } catch (Exception ignored) {}
+
+                  if (name == null || name.trim().isEmpty()) {
+                      name = uri.getLastPathSegment();
+                  }
+
+                  if (name == null) name = "imported.html";
+
+                  return name;
+              }
+
+              private boolean isZipFile(Uri uri, String mime, String name) {
+                  String lower = name.toLowerCase(Locale.ROOT);
+                  String type = mime == null ? "" :
+                      mime.toLowerCase(Locale.ROOT);
+
+                  return lower.endsWith(".zip") ||
+                      type.equals("application/zip") ||
+                      type.equals("application/x-zip-compressed");
+              }
+
+              private boolean isHtmlFile(String mime, String name) {
+                  String lower = name.toLowerCase(Locale.ROOT);
+                  String type = mime == null ? "" :
+                      mime.toLowerCase(Locale.ROOT);
+
+                  return lower.endsWith(".html") ||
+                      lower.endsWith(".htm") ||
+                      type.equals("text/html") ||
+                      type.equals("application/xhtml+xml");
+              }
+
+              private boolean handleIncomingFile(Intent intent) {
                   if (intent == null) return false;
 
                   String action = intent.getAction();
@@ -601,55 +742,226 @@ jobs:
 
                   if (uri == null) return false;
 
+                  String name = getFileName(uri);
+                  String mime = getContentResolver().getType(uri);
+
                   try {
-                      InputStream input =
-                          getContentResolver().openInputStream(uri);
-
-                      if (input == null) {
-                          throw new Exception("Cannot open selected file");
+                      if (isZipFile(uri, mime, name)) {
+                          extractAndOpenZip(uri);
+                          return true;
                       }
 
-                      ByteArrayOutputStream output =
-                          new ByteArrayOutputStream();
-
-                      byte[] buffer = new byte[8192];
-                      int count;
-
-                      while ((count = input.read(buffer)) != -1) {
-                          output.write(buffer, 0, count);
-
-                          if (output.size() > 15 * 1024 * 1024) {
-                              throw new Exception("HTML file is too large");
-                          }
+                      if (isHtmlFile(mime, name)) {
+                          openHtmlFile(uri, name);
+                          return true;
                       }
 
-                      input.close();
-
-                      String html = new String(
-                          output.toByteArray(),
-                          StandardCharsets.UTF_8
-                      );
-
-                      // Keep the original URI as the base URL so relative
-                      // links have the best chance of resolving correctly.
-                      web.loadDataWithBaseURL(
-                          uri.toString(),
-                          html,
-                          "text/html",
-                          "UTF-8",
-                          null
-                      );
-
+                      Toast.makeText(
+                          this,
+                          "Unsupported file. Select HTML or ZIP.",
+                          Toast.LENGTH_LONG
+                      ).show();
                       return true;
 
                   } catch (Exception e) {
                       Toast.makeText(
                           this,
-                          "HTML file could not be opened: " + e.getMessage(),
+                          "File could not be opened: " + e.getMessage(),
                           Toast.LENGTH_LONG
                       ).show();
                       return true;
                   }
+              }
+
+              private void openHtmlFile(Uri uri, String name)
+                  throws Exception {
+
+                  File folder = new File(getFilesDir(), "imported-html");
+
+                  if (folder.exists()) {
+                      deleteDirectory(folder);
+                  }
+
+                  if (!folder.mkdirs() && !folder.isDirectory()) {
+                      throw new IOException("Cannot create HTML folder");
+                  }
+
+                  String safeName = new File(name).getName();
+                  if (!safeName.toLowerCase(Locale.ROOT).endsWith(".html") &&
+                      !safeName.toLowerCase(Locale.ROOT).endsWith(".htm")) {
+                      safeName = "imported.html";
+                  }
+
+                  File output = new File(folder, safeName);
+
+                  try (InputStream in =
+                           getContentResolver().openInputStream(uri);
+                       FileOutputStream out = new FileOutputStream(output)) {
+
+                      if (in == null) throw new IOException("Cannot read file");
+
+                      byte[] buffer = new byte[8192];
+                      int count;
+                      long total = 0;
+
+                      while ((count = in.read(buffer)) != -1) {
+                          total += count;
+
+                          if (total > MAX_HTML_SIZE) {
+                              throw new IOException("HTML file is too large");
+                          }
+
+                          out.write(buffer, 0, count);
+                      }
+                  }
+
+                  web.loadUrl(Uri.fromFile(output).toString());
+              }
+
+              private void extractAndOpenZip(Uri uri)
+                  throws Exception {
+
+                  File rootFolder = new File(getFilesDir(), "imported-site");
+
+                  if (rootFolder.exists()) {
+                      deleteDirectory(rootFolder);
+                  }
+
+                  if (!rootFolder.mkdirs() && !rootFolder.isDirectory()) {
+                      throw new IOException("Cannot create website folder");
+                  }
+
+                  long totalBytes = 0;
+                  int entryCount = 0;
+
+                  try (InputStream raw =
+                           getContentResolver().openInputStream(uri)) {
+
+                      if (raw == null) throw new IOException("Cannot read ZIP");
+
+                      try (ZipInputStream zip = new ZipInputStream(raw)) {
+                          ZipEntry entry;
+
+                          while ((entry = zip.getNextEntry()) != null) {
+                              entryCount++;
+
+                              if (entryCount > MAX_ZIP_ENTRIES) {
+                                  throw new IOException("Too many ZIP files");
+                              }
+
+                              String name = entry.getName();
+
+                              if (name == null || name.trim().isEmpty()) {
+                                  zip.closeEntry();
+                                  continue;
+                              }
+
+                              name = name.replace('\\', '/');
+
+                              if (name.startsWith("/") ||
+                                  name.contains("../") ||
+                                  name.equals("..") ||
+                                  name.matches("^[A-Za-z]:.*")) {
+                                  throw new IOException("Unsafe ZIP path");
+                              }
+
+                              File output = new File(rootFolder, name);
+                              String rootPath =
+                                  rootFolder.getCanonicalPath() + File.separator;
+                              String outputPath = output.getCanonicalPath();
+
+                              if (!outputPath.startsWith(rootPath) &&
+                                  !outputPath.equals(
+                                      rootFolder.getCanonicalPath()
+                                  )) {
+                                  throw new IOException("Unsafe ZIP destination");
+                              }
+
+                              if (entry.isDirectory()) {
+                                  if (!output.mkdirs() &&
+                                      !output.isDirectory()) {
+                                      throw new IOException("Cannot create folder");
+                                  }
+                                  zip.closeEntry();
+                                  continue;
+                              }
+
+                              File parent = output.getParentFile();
+
+                              if (parent != null &&
+                                  !parent.mkdirs() &&
+                                  !parent.isDirectory()) {
+                                  throw new IOException("Cannot create folder");
+                              }
+
+                              long entryBytes = 0;
+
+                              try (FileOutputStream out =
+                                       new FileOutputStream(output)) {
+
+                                  byte[] buffer = new byte[8192];
+                                  int count;
+
+                                  while ((count = zip.read(buffer)) != -1) {
+                                      entryBytes += count;
+                                      totalBytes += count;
+
+                                      if (entryBytes > MAX_ZIP_ENTRY ||
+                                          totalBytes > MAX_ZIP_TOTAL) {
+                                          throw new IOException(
+                                              "ZIP expanded size limit exceeded"
+                                          );
+                                      }
+
+                                      out.write(buffer, 0, count);
+                                  }
+                              }
+
+                              zip.closeEntry();
+                          }
+                      }
+                  }
+
+                  File index = findIndexHtml(rootFolder);
+
+                  if (index == null) {
+                      throw new IOException("ZIP does not contain index.html");
+                  }
+
+                  web.loadUrl(Uri.fromFile(index).toString());
+              }
+
+              private File findIndexHtml(File folder) {
+                  File direct = new File(folder, "index.html");
+
+                  if (direct.isFile()) return direct;
+
+                  File[] children = folder.listFiles();
+
+                  if (children == null) return null;
+
+                  for (File child : children) {
+                      if (child.isDirectory()) {
+                          File found = findIndexHtml(child);
+                          if (found != null) return found;
+                      }
+                  }
+
+                  return null;
+              }
+
+              private void deleteDirectory(File file) {
+                  if (file == null || !file.exists()) return;
+
+                  File[] children = file.listFiles();
+
+                  if (children != null) {
+                      for (File child : children) {
+                          deleteDirectory(child);
+                      }
+                  }
+
+                  file.delete();
               }
 
               @Override
@@ -657,7 +969,7 @@ jobs:
                   super.onNewIntent(intent);
                   setIntent(intent);
 
-                  if (!handleIncomingHtml(intent)) {
+                  if (!handleIncomingFile(intent)) {
                       loadStartPage();
                   }
               }
