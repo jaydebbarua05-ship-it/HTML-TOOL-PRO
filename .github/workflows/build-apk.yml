@@ -1,3 +1,4 @@
+
 run-name: Build APK ${{ inputs.build_id }}
 
 on:
@@ -94,8 +95,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Install image tools
-        run: |
-          python3 -m pip install --user Pillow
+        run: python3 -m pip install --user Pillow
 
       - name: Prepare Android project
         shell: bash
@@ -189,7 +189,6 @@ jobs:
 
           if icon_files:
               icon_source = icon_files[0]
-
               sizes = {
                   "mipmap-mdpi": 48,
                   "mipmap-hdpi": 72,
@@ -267,14 +266,19 @@ jobs:
               if icon_files else ''
           )
 
+          safe_app_name = escape(app_name, {'"': '&quot;'})
+
           manifest.write_text(f"""
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+              <uses-permission
+                  android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+                  android:maxSdkVersion="28"/>
 
               <application
-                  android:label="{escape(app_name)}"
+                  android:label="{safe_app_name}"
                   {icon_attribute}
                   android:usesCleartextTraffic="true"
                   android:hardwareAccelerated="true"
@@ -288,6 +292,46 @@ jobs:
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+
+                      <!-- Open HTML files from Android Open With -->
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <category android:name="android.intent.category.BROWSABLE"/>
+                          <data android:mimeType="text/html"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <category android:name="android.intent.category.BROWSABLE"/>
+                          <data android:mimeType="application/xhtml+xml"/>
+                      </intent-filter>
+
+                      <!-- HTML extension fallback for file/content providers -->
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:scheme="content" android:host="*" android:pathPattern=".*\\.html"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:scheme="content" android:host="*" android:pathPattern=".*\\.htm"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:scheme="file" android:pathPattern=".*\\.html"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:scheme="file" android:pathPattern=".*\\.htm"/>
                       </intent-filter>
 
                   </activity>
@@ -306,7 +350,6 @@ jobs:
           import android.app.Activity;
           import android.app.DownloadManager;
           import android.content.Intent;
-          import android.content.pm.ActivityInfo;
           import android.content.pm.PackageManager;
           import android.net.Uri;
           import android.os.Build;
@@ -319,24 +362,30 @@ jobs:
           import android.webkit.*;
           import android.widget.FrameLayout;
           import android.widget.Toast;
-           import android.widget.Toast;
+
+          import java.io.InputStream;
+          import java.io.ByteArrayOutputStream;
+          import java.nio.charset.StandardCharsets;
 
           public class MainActivity extends Activity {
+
               private WebView web;
               private DownloadManager downloadManager;
+
               private String pendingDownloadUrl;
               private String pendingDownloadUserAgent;
               private String pendingDownloadContentDisposition;
               private String pendingDownloadMimeType;
+
               private static final int STORAGE_PERMISSION_REQUEST = 1002;
-              private ValueCallback<Uri[]> fileCallback;
               private static final int FILE_REQUEST = 1001;
+
+              private ValueCallback<Uri[]> fileCallback;
+
               private View fullscreenView;
               private WebChromeClient.CustomViewCallback fullscreenCallback;
               private FrameLayout root, fullscreenContainer;
 
-              private int previousRequestedOrientation =
-                  ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
               private int previousSystemUiVisibility;
 
               @Override
@@ -354,8 +403,10 @@ jobs:
                   fullscreenContainer.setVisibility(View.GONE);
 
                   root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-                  root.addView(fullscreenContainer,
-                      new FrameLayout.LayoutParams(-1, -1));
+                  root.addView(
+                      fullscreenContainer,
+                      new FrameLayout.LayoutParams(-1, -1)
+                  );
                   setContentView(root);
 
                   WebSettings s = web.getSettings();
@@ -376,6 +427,7 @@ jobs:
                   web.setWebViewClient(new WebViewClient());
 
                   web.setWebChromeClient(new WebChromeClient() {
+
                       @Override
                       public boolean onShowFileChooser(
                           WebView view,
@@ -385,6 +437,7 @@ jobs:
                           if (fileCallback != null) {
                               fileCallback.onReceiveValue(null);
                           }
+
                           fileCallback = callback;
 
                           try {
@@ -399,6 +452,7 @@ jobs:
                               intent.putExtra(
                                   Intent.EXTRA_ALLOW_MULTIPLE, true
                               );
+
                               try {
                                   startActivityForResult(
                                       intent, FILE_REQUEST
@@ -413,30 +467,26 @@ jobs:
 
                       @Override
                       public void onShowCustomView(
-                          View view, CustomViewCallback callback
+                          View view,
+                          CustomViewCallback callback
                       ) {
                           if (fullscreenView != null) {
                               callback.onCustomViewHidden();
                               return;
                           }
 
-                          previousRequestedOrientation =
-                              getRequestedOrientation();
-
                           previousSystemUiVisibility =
-                              getWindow().getDecorView().getSystemUiVisibility();
+                              getWindow().getDecorView()
+                                  .getSystemUiVisibility();
 
                           fullscreenView = view;
                           fullscreenCallback = callback;
 
-                          setRequestedOrientation(
-                              ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                          );
-
                           web.setVisibility(View.GONE);
                           fullscreenContainer.setVisibility(View.VISIBLE);
                           fullscreenContainer.addView(
-                              view, new FrameLayout.LayoutParams(-1, -1)
+                              view,
+                              new FrameLayout.LayoutParams(-1, -1)
                           );
 
                           getWindow().addFlags(
@@ -452,29 +502,55 @@ jobs:
                       }
                   });
 
-                  // Handle downloads started inside the website's WebView.
-                  downloadManager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                  web.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-                      if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
-                          Toast.makeText(this, "This download link is not supported.", Toast.LENGTH_LONG).show();
-                          return;
-                      }
-                      if (Build.VERSION.SDK_INT <= 28 &&
-                          checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                              != PackageManager.PERMISSION_GRANTED) {
-                          pendingDownloadUrl = url;
-                          pendingDownloadUserAgent = userAgent;
-                          pendingDownloadContentDisposition = contentDisposition;
-                          pendingDownloadMimeType = mimeType;
-                          requestPermissions(
-                              new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
-                              STORAGE_PERMISSION_REQUEST
-                          );
-                          return;
-                      }
-                      startFileDownload(url, userAgent, contentDisposition, mimeType);
-                  });
+                  downloadManager = (DownloadManager)
+                      getSystemService(DOWNLOAD_SERVICE);
 
+                  web.setDownloadListener(
+                      (url, userAgent, contentDisposition, mimeType, length) -> {
+                          if (url == null ||
+                              !(url.startsWith("http://") ||
+                                url.startsWith("https://"))) {
+                              Toast.makeText(
+                                  this,
+                                  "This download link is not supported.",
+                                  Toast.LENGTH_LONG
+                              ).show();
+                              return;
+                          }
+
+                          if (Build.VERSION.SDK_INT <= 28 &&
+                              checkSelfPermission(
+                                  android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                              ) != PackageManager.PERMISSION_GRANTED) {
+
+                              pendingDownloadUrl = url;
+                              pendingDownloadUserAgent = userAgent;
+                              pendingDownloadContentDisposition =
+                                  contentDisposition;
+                              pendingDownloadMimeType = mimeType;
+
+                              requestPermissions(
+                                  new String[]{
+                                      android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                  },
+                                  STORAGE_PERMISSION_REQUEST
+                              );
+                              return;
+                          }
+
+                          startFileDownload(
+                              url, userAgent, contentDisposition, mimeType
+                          );
+                      }
+                  );
+
+                  // First try to open an HTML file shared from another app.
+                  if (!handleIncomingHtml(getIntent())) {
+                      loadStartPage();
+                  }
+              }
+
+              private void loadStartPage() {
                   try {
                       java.io.BufferedReader reader =
                           new java.io.BufferedReader(
@@ -482,6 +558,7 @@ jobs:
                                   getAssets().open("start_url.txt")
                               )
                           );
+
                       String url = reader.readLine();
                       reader.close();
 
@@ -490,83 +567,229 @@ jobs:
                       } else {
                           web.loadUrl("file:///android_asset/index.html");
                       }
+
                   } catch (Exception e) {
                       web.loadUrl("file:///android_asset/index.html");
                   }
               }
 
+              // Receives HTML files opened through Android Open With.
+              private boolean handleIncomingHtml(Intent intent) {
+                  if (intent == null) return false;
+
+                  String action = intent.getAction();
+
+                  if (!Intent.ACTION_VIEW.equals(action) &&
+                      !Intent.ACTION_SEND.equals(action)) {
+                      return false;
+                  }
+
+                  Uri uri = intent.getData();
+
+                  if (uri == null &&
+                      Intent.ACTION_SEND.equals(action)) {
+                      if (Build.VERSION.SDK_INT >= 33) {
+                          uri = intent.getParcelableExtra(
+                              Intent.EXTRA_STREAM, Uri.class
+                          );
+                      } else {
+                          uri = intent.getParcelableExtra(
+                              Intent.EXTRA_STREAM
+                          );
+                      }
+                  }
+
+                  if (uri == null) return false;
+
+                  try {
+                      InputStream input =
+                          getContentResolver().openInputStream(uri);
+
+                      if (input == null) {
+                          throw new Exception("Cannot open selected file");
+                      }
+
+                      ByteArrayOutputStream output =
+                          new ByteArrayOutputStream();
+
+                      byte[] buffer = new byte[8192];
+                      int count;
+
+                      while ((count = input.read(buffer)) != -1) {
+                          output.write(buffer, 0, count);
+
+                          if (output.size() > 15 * 1024 * 1024) {
+                              throw new Exception("HTML file is too large");
+                          }
+                      }
+
+                      input.close();
+
+                      String html = new String(
+                          output.toByteArray(),
+                          StandardCharsets.UTF_8
+                      );
+
+                      // Keep the original URI as the base URL so relative
+                      // links have the best chance of resolving correctly.
+                      web.loadDataWithBaseURL(
+                          uri.toString(),
+                          html,
+                          "text/html",
+                          "UTF-8",
+                          null
+                      );
+
+                      return true;
+
+                  } catch (Exception e) {
+                      Toast.makeText(
+                          this,
+                          "HTML file could not be opened: " + e.getMessage(),
+                          Toast.LENGTH_LONG
+                      ).show();
+                      return true;
+                  }
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+
+                  if (!handleIncomingHtml(intent)) {
+                      loadStartPage();
+                  }
+              }
+
               private void startFileDownload(
-                   String url, String userAgent, String contentDisposition, String mimeType
-               ) {
-                   try {
-                       String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                       if (fileName == null || fileName.trim().isEmpty()) fileName = "download";
+                  String url,
+                  String userAgent,
+                  String contentDisposition,
+                  String mimeType
+              ) {
+                  try {
+                      String fileName = URLUtil.guessFileName(
+                          url, contentDisposition, mimeType
+                      );
 
-                       DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                       String cookie = CookieManager.getInstance().getCookie(url);
-                       if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
-                       if (userAgent != null && !userAgent.isEmpty()) {
-                           request.addRequestHeader("User-Agent", userAgent);
-                       }
-                       request.setTitle(fileName);
-                       request.setDescription("Downloading from JAYDEB DIGITAL APPS");
-                       request.setNotificationVisibility(
-                           DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                       );
-                       if (mimeType != null && !mimeType.isEmpty()) request.setMimeType(mimeType);
-                       request.setAllowedOverMetered(true);
-                       request.setAllowedOverRoaming(true);
-                       request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-                       downloadManager.enqueue(request);
-                       Toast.makeText(this, "Download started: " + fileName, Toast.LENGTH_LONG).show();
-                   } catch (Exception e) {
-                       Toast.makeText(this, "Download could not start: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                   }
-               }
+                      if (fileName == null || fileName.trim().isEmpty()) {
+                          fileName = "download";
+                      }
 
-               @Override
-               public void onRequestPermissionsResult(
-                   int requestCode, String[] permissions, int[] grantResults
-               ) {
-                   super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-                   if (requestCode == STORAGE_PERMISSION_REQUEST) {
-                       if (grantResults.length > 0 &&
-                           grantResults[0] == PackageManager.PERMISSION_GRANTED &&
-                           pendingDownloadUrl != null) {
-                           startFileDownload(pendingDownloadUrl, pendingDownloadUserAgent,
-                               pendingDownloadContentDisposition, pendingDownloadMimeType);
-                       } else {
-                           Toast.makeText(this, "Storage permission is required to save downloads.",
-                               Toast.LENGTH_LONG).show();
-                       }
-                       pendingDownloadUrl = null;
-                       pendingDownloadUserAgent = null;
-                       pendingDownloadContentDisposition = null;
-                       pendingDownloadMimeType = null;
-                   }
-               }
+                      DownloadManager.Request request =
+                          new DownloadManager.Request(Uri.parse(url));
 
-               private void enterImmersiveMode() {
+                      String cookie =
+                          CookieManager.getInstance().getCookie(url);
+
+                      if (cookie != null && !cookie.isEmpty()) {
+                          request.addRequestHeader("Cookie", cookie);
+                      }
+
+                      if (userAgent != null && !userAgent.isEmpty()) {
+                          request.addRequestHeader("User-Agent", userAgent);
+                      }
+
+                      request.setTitle(fileName);
+                      request.setDescription(
+                          "Downloading from JAYDEB DIGITAL APPS"
+                      );
+
+                      request.setNotificationVisibility(
+                          DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                      );
+
+                      if (mimeType != null && !mimeType.isEmpty()) {
+                          request.setMimeType(mimeType);
+                      }
+
+                      request.setAllowedOverMetered(true);
+                      request.setAllowedOverRoaming(true);
+
+                      request.setDestinationInExternalPublicDir(
+                          Environment.DIRECTORY_DOWNLOADS,
+                          fileName
+                      );
+
+                      downloadManager.enqueue(request);
+
+                      Toast.makeText(
+                          this,
+                          "Download started: " + fileName,
+                          Toast.LENGTH_LONG
+                      ).show();
+
+                  } catch (Exception e) {
+                      Toast.makeText(
+                          this,
+                          "Download could not start: " + e.getMessage(),
+                          Toast.LENGTH_LONG
+                      ).show();
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(
+                  int requestCode,
+                  String[] permissions,
+                  int[] grantResults
+              ) {
+                  super.onRequestPermissionsResult(
+                      requestCode, permissions, grantResults
+                  );
+
+                  if (requestCode == STORAGE_PERMISSION_REQUEST) {
+                      if (grantResults.length > 0 &&
+                          grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+                          pendingDownloadUrl != null) {
+
+                          startFileDownload(
+                              pendingDownloadUrl,
+                              pendingDownloadUserAgent,
+                              pendingDownloadContentDisposition,
+                              pendingDownloadMimeType
+                          );
+
+                      } else {
+                          Toast.makeText(
+                              this,
+                              "Storage permission is required to save downloads.",
+                              Toast.LENGTH_LONG
+                          ).show();
+                      }
+
+                      pendingDownloadUrl = null;
+                      pendingDownloadUserAgent = null;
+                      pendingDownloadContentDisposition = null;
+                      pendingDownloadMimeType = null;
+                  }
+              }
+
+              private void enterImmersiveMode() {
                   if (Build.VERSION.SDK_INT >= 30) {
                       WindowInsetsController controller =
                           getWindow().getInsetsController();
+
                       if (controller != null) {
                           controller.hide(
-                              WindowInsets.Type.statusBars()
-                                  | WindowInsets.Type.navigationBars()
+                              WindowInsets.Type.statusBars() |
+                              WindowInsets.Type.navigationBars()
                           );
+
                           controller.setSystemBarsBehavior(
                               WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                           );
                       }
+
                   } else {
                       getWindow().getDecorView().setSystemUiVisibility(
-                          View.SYSTEM_UI_FLAG_FULLSCREEN
-                          | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                          | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                          | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                          | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                          View.SYSTEM_UI_FLAG_FULLSCREEN |
+                          View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                          View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                          View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                          View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                          View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                       );
                   }
               }
@@ -586,10 +809,11 @@ jobs:
                   if (Build.VERSION.SDK_INT >= 30) {
                       WindowInsetsController controller =
                           getWindow().getInsetsController();
+
                       if (controller != null) {
                           controller.show(
-                              WindowInsets.Type.statusBars()
-                                  | WindowInsets.Type.navigationBars()
+                              WindowInsets.Type.statusBars() |
+                              WindowInsets.Type.navigationBars()
                           );
                       }
                   } else {
@@ -597,8 +821,6 @@ jobs:
                           previousSystemUiVisibility
                       );
                   }
-
-                  setRequestedOrientation(previousRequestedOrientation);
 
                   if (fullscreenCallback != null) {
                       fullscreenCallback.onCustomViewHidden();
@@ -608,15 +830,24 @@ jobs:
 
               @Override
               protected void onActivityResult(
-                  int requestCode, int resultCode, Intent data
+                  int requestCode,
+                  int resultCode,
+                  Intent data
               ) {
-                  super.onActivityResult(requestCode, resultCode, data);
+                  super.onActivityResult(
+                      requestCode, resultCode, data
+                  );
+
                   if (requestCode == FILE_REQUEST && fileCallback != null) {
                       Uri[] results = null;
+
                       if (resultCode == RESULT_OK && data != null) {
-                          results = WebChromeClient.FileChooserParams
-                              .parseResult(resultCode, data);
+                          results =
+                              WebChromeClient.FileChooserParams.parseResult(
+                                  resultCode, data
+                              );
                       }
+
                       fileCallback.onReceiveValue(results);
                       fileCallback = null;
                   }
@@ -639,16 +870,19 @@ jobs:
                       fileCallback.onReceiveValue(null);
                       fileCallback = null;
                   }
+
                   if (web != null) {
                       web.destroy();
                       web = null;
                   }
+
                   super.onDestroy();
               }
           }
           '''
 
           java_code = java_code.replace("__PACKAGE__", package_name)
+
           (java_dir / "MainActivity.java").write_text(
               java_code, encoding="utf-8"
           )
