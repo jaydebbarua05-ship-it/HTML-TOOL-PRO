@@ -1,0 +1,340 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101525">
+<title>LT Calculator</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+ margin:0;
+ min-height:100vh;
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ background:#0b1020;
+ font-family:Arial,sans-serif;
+ padding:12px;
+}
+
+.calculator{
+ width:360px;
+ max-width:100%;
+ background:#151d30;
+ padding:20px;
+ border-radius:22px;
+ box-shadow:0 10px 40px #0008;
+}
+
+h2{
+ color:#00d5ff;
+ text-align:center;
+ margin:5px 0 20px;
+}
+
+#display{
+ width:100%;
+ height:90px;
+ background:#080e1c;
+ color:white;
+ border:none;
+ border-radius:12px;
+ margin-bottom:18px;
+ padding:15px 10px;
+ font-size:27px;
+ text-align:right;
+ outline:none;
+ overflow:hidden;
+ text-overflow:clip;
+ white-space:nowrap;
+ direction:ltr;
+}
+
+.buttons{
+ display:grid;
+ grid-template-columns:repeat(4,1fr);
+ gap:10px;
+}
+
+button{
+ height:62px;
+ border:none;
+ border-radius:13px;
+ background:#26334d;
+ color:white;
+ font-size:23px;
+ cursor:pointer;
+}
+
+button:active{
+ transform:scale(.94);
+}
+
+.operator{background:#087fbd}
+.clear{background:#e04455}
+.equal{background:#00a878;grid-column:span 2}
+.zero{grid-column:span 2}
+</style>
+</head>
+
+<body>
+
+<div class="calculator">
+
+<h2>LT CALCULATOR</h2>
+
+<input type="text" id="display" value="0" readonly>
+
+<div class="buttons">
+
+<button class="clear" onclick="clearAll()">C</button>
+<button onclick="del()">DEL</button>
+<button class="operator" onclick="press('%')">%</button>
+<button class="operator" onclick="press('/')">÷</button>
+
+<button onclick="press('7')">7</button>
+<button onclick="press('8')">8</button>
+<button onclick="press('9')">9</button>
+<button class="operator" onclick="press('*')">×</button>
+
+<button onclick="press('4')">4</button>
+<button onclick="press('5')">5</button>
+<button onclick="press('6')">6</button>
+<button class="operator" onclick="press('-')">−</button>
+
+<button onclick="press('1')">1</button>
+<button onclick="press('2')">2</button>
+<button onclick="press('3')">3</button>
+<button class="operator" onclick="press('+')">+</button>
+
+<button class="zero" onclick="press('0')">0</button>
+<button onclick="press('.')">.</button>
+<button class="equal" onclick="calculate()">=</button>
+
+</div>
+</div>
+
+<script>
+
+const display = document.getElementById("display");
+
+let expression = "";
+let finished = false;
+
+function update(){
+
+ display.value = expression || "0";
+
+ // Automatically adjust font to show the full number
+ let size = 27;
+
+ display.style.fontSize = size + "px";
+
+ while(
+  display.scrollWidth > display.clientWidth &&
+  size > 12
+ ){
+  size--;
+  display.style.fontSize = size + "px";
+ }
+}
+
+function isOperator(value){
+ return ["+","-","*","/","%"].includes(value);
+}
+
+function press(value){
+
+ if(finished){
+
+  if(isOperator(value)){
+   finished = false;
+  }else{
+   expression = "";
+   finished = false;
+  }
+ }
+
+ if(isOperator(value)){
+
+  if(expression === ""){
+   if(value === "-"){
+    expression = "-";
+   }
+   update();
+   return;
+  }
+
+  if(/[+\-*/%]$/.test(expression)){
+   expression = expression.slice(0,-1) + value;
+  }else{
+   expression += value;
+  }
+
+  update();
+  return;
+ }
+
+ if(value === "."){
+
+  let part = expression.split(/[+\-*/%]/).pop();
+
+  if(part.includes("."))return;
+
+  if(part === ""){
+   expression += "0";
+  }
+ }
+
+ expression += value;
+ update();
+}
+
+function clearAll(){
+
+ expression = "";
+ finished = false;
+ update();
+}
+
+function del(){
+
+ if(finished){
+  expression = "";
+  finished = false;
+ }else{
+  expression = expression.slice(0,-1);
+ }
+
+ update();
+}
+
+// Calculation engine
+
+function solve(input){
+
+ const tokens = input.match(/\d+(?:\.\d*)?|\.\d+|[+\-*/%]/g);
+
+ if(!tokens || tokens.join("") !== input){
+  throw Error("Invalid");
+ }
+
+ let pos = 0;
+
+ function primary(){
+
+  let sign = 1;
+
+  while(tokens[pos] === "+" || tokens[pos] === "-"){
+   if(tokens[pos] === "-")sign *= -1;
+   pos++;
+  }
+
+  let token = tokens[pos];
+
+  if(!token || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)){
+   throw Error("Invalid");
+  }
+
+  pos++;
+
+  return sign * Number(token);
+ }
+
+ function term(){
+
+  let value = primary();
+
+  while(
+   tokens[pos] === "*" ||
+   tokens[pos] === "/" ||
+   tokens[pos] === "%"
+  ){
+
+   let op = tokens[pos++];
+   let next = primary();
+
+   if((op === "/" || op === "%") && next === 0){
+    throw Error("Divide by zero");
+   }
+
+   if(op === "*")value *= next;
+   if(op === "/")value /= next;
+   if(op === "%")value %= next;
+
+   if(!Number.isFinite(value)){
+    throw Error("Invalid");
+   }
+  }
+
+  return value;
+ }
+
+ function expressionResult(){
+
+  let value = term();
+
+  while(tokens[pos] === "+" || tokens[pos] === "-"){
+
+   let op = tokens[pos++];
+   let next = term();
+
+   if(op === "+")value += next;
+   else value -= next;
+
+   if(!Number.isFinite(value)){
+    throw Error("Invalid");
+   }
+  }
+
+  return value;
+ }
+
+ let result = expressionResult();
+
+ if(pos !== tokens.length){
+  throw Error("Invalid");
+ }
+
+ return result;
+}
+
+function calculate(){
+
+ if(!expression)return;
+
+ if(/[+\-*/%.]$/.test(expression)){
+  return;
+ }
+
+ try{
+
+  let result = solve(expression);
+
+  result = Number(result.toPrecision(12));
+
+  expression = String(result);
+
+  finished = true;
+
+  update();
+
+ }catch(error){
+
+  expression = "";
+  display.value = "Error";
+  finished = true;
+
+ }
+}
+
+update();
+
+</script>
+
+</body>
+</html>
