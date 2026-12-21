@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1020">
+<title>LT Note Pad</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#0b1020;
+ color:#fff;
+}
+header{
+ background:#141d33;
+ padding:16px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ border-bottom:1px solid #27334d;
+}
+.logo{font-size:21px;font-weight:bold;color:#65a5ff}
+header small{color:#9eabc3;font-size:11px}
+.container{padding:14px;max-width:900px;margin:auto}
+.toolbar{
+ display:flex;
+ flex-wrap:wrap;
+ gap:8px;
+ margin-bottom:12px;
+}
+button{
+ border:0;
+ border-radius:9px;
+ padding:11px 13px;
+ color:white;
+ background:#263653;
+ font-weight:600;
+ cursor:pointer;
+}
+button:active{transform:scale(.96)}
+.primary{background:#2869df}
+.green{background:#13865d}
+.orange{background:#a96820}
+.red{background:#a83242}
+input{
+ width:100%;
+ background:#17233a;
+ color:white;
+ border:1px solid #34445f;
+ border-radius:9px;
+ padding:12px;
+ margin-bottom:12px;
+ font-size:15px;
+ outline:none;
+}
+.editorbox{
+ background:#111a2c;
+ border:1px solid #30415e;
+ border-radius:12px;
+ overflow:hidden;
+}
+.editorhead{
+ padding:12px;
+ background:#192740;
+ display:flex;
+ justify-content:space-between;
+ color:#a9bad5;
+ font-size:13px;
+}
+textarea{
+ width:100%;
+ height:55vh;
+ min-height:300px;
+ resize:vertical;
+ border:0;
+ outline:none;
+ padding:16px;
+ background:#0d1526;
+ color:#d8e6ff;
+ font-family:Consolas,monospace;
+ font-size:14px;
+ line-height:1.6;
+ tab-size:2;
+}
+.status{
+ display:flex;
+ justify-content:space-between;
+ color:#8fa1bd;
+ font-size:12px;
+ padding:12px 2px;
+}
+#preview{
+ display:none;
+ width:100%;
+ height:55vh;
+ background:white;
+ border:0;
+ border-radius:10px;
+ margin-top:12px;
+}
+footer{
+ text-align:center;
+ color:#71809c;
+ padding:20px;
+ font-size:12px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div>
+  <div class="logo">LT Note Pad</div>
+  <small>Text & HTML Editor</small>
+ </div>
+ <div>📝</div>
+</header>
+
+<div class="container">
+
+ <input id="filename" value="My Note" placeholder="File name">
+
+ <div class="toolbar">
+  <button class="primary" onclick="newFile()">＋ New</button>
+  <button onclick="openFile()">📂 Open</button>
+  <button class="green" onclick="saveHTML()">HTML Save</button>
+  <button class="orange" onclick="saveTXT()">TXT Save</button>
+  <button onclick="preview()">▶ Preview</button>
+  <button class="red" onclick="clearEditor()">Clear</button>
+ </div>
+
+ <input type="file" id="fileInput" accept=".html,.htm,.txt,.text" hidden>
+
+ <div class="editorbox">
+  <div class="editorhead">
+   <span>✎ EDITOR</span>
+   <span id="filetype">HTML / TEXT</span>
+  </div>
+
+  <textarea id="editor" spellcheck="false" placeholder="Write your HTML code or notes here..."></textarea>
+
+  <div class="status">
+   <span id="lines">Lines: 1</span>
+   <span id="chars">Characters: 0</span>
+  </div>
+ </div>
+
+ <iframe id="preview" sandbox="allow-scripts allow-forms"></iframe>
+
+</div>
+
+<footer>LT Note Pad • Your notes, your files</footer>
+
+<script>
+const editor=document.getElementById("editor");
+const filename=document.getElementById("filename");
+const fileInput=document.getElementById("fileInput");
+const previewFrame=document.getElementById("preview");
+
+editor.addEventListener("input",updateStatus);
+
+function updateStatus(){
+ const text=editor.value;
+ document.getElementById("chars").textContent=
+ "Characters: "+text.length;
+ document.getElementById("lines").textContent=
+ "Lines: "+(text.split("\n").length);
+}
+
+function newFile(){
+ if(editor.value.trim() &&
+ !confirm("Create a new file? Unsaved changes will be lost."))return;
+ editor.value="";
+ filename.value="My Note";
+ previewFrame.style.display="none";
+ updateStatus();
+}
+
+function openFile(){
+ fileInput.click();
+}
+
+fileInput.addEventListener("change",function(){
+ const file=this.files[0];
+ if(!file)return;
+
+ const reader=new FileReader();
+ reader.onload=function(e){
+  editor.value=e.target.result;
+  filename.value=file.name.replace(/\.(html?|txt)$/i,"");
+  updateStatus();
+  previewFrame.style.display="none";
+ };
+ reader.readAsText(file);
+ this.value="";
+});
+
+function downloadFile(content,name,type){
+ const blob=new Blob([content],{type:type});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download=name;
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function safeName(){
+ return (filename.value.trim()||"My Note")
+ .replace(/[\\/:*?"<>|]/g,"_");
+}
+
+function saveHTML(){
+ downloadFile(editor.value,safeName()+".html",
+ "text/html;charset=utf-8");
+}
+
+function saveTXT(){
+ downloadFile(editor.value,safeName()+".txt",
+ "text/plain;charset=utf-8");
+}
+
+function preview(){
+ previewFrame.style.display="block";
+ previewFrame.srcdoc=editor.value;
+ previewFrame.scrollIntoView({behavior:"smooth"});
+}
+
+function clearEditor(){
+ if(confirm("Are you sure you want to clear the editor?")){
+  editor.value="";
+  previewFrame.style.display="none";
+  updateStatus();
+ }
+}
+
+// Tab key inserts spaces
+editor.addEventListener("keydown",function(e){
+ if(e.key==="Tab"){
+  e.preventDefault();
+  const start=this.selectionStart;
+  const end=this.selectionEnd;
+  this.setRangeText("  ",start,end,"end");
+  updateStatus();
+ }
+});
+
+updateStatus();
+</script>
+
+</body>
+</html>
