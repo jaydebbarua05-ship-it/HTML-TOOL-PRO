@@ -2,17 +2,23 @@
 /**
  * HTML TOOL PRO API
  * Cloudflare Worker
+ * Premium Payment + Admin Approval + APK Builder
  */
 
 const MAX_TOTAL = 25 * 1024 * 1024;
 const MAX_FILE = 18 * 1024 * 1024;
+
+const UPI_ID = "7008220472@ptyes";
+const PREMIUM_AMOUNT = 99;
+const PREMIUM_DAYS = 30;
 
 export default {
   async fetch(request, env) {
     const cors = {
       "Access-Control-Allow-Origin": env.APP_ORIGIN || "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, apikey",
+      "Access-Control-Max-Age": "86400",
       "Content-Type": "application/json"
     };
 
@@ -22,23 +28,55 @@ export default {
 
     try {
       const url = new URL(request.url);
+      const path = url.pathname;
 
-      if (url.pathname === "/" && request.method === "GET") {
-        return new Response(JSON.stringify({
+      if (path === "/" && request.method === "GET") {
+        return response({
           ok: true,
           service: "HTML TOOL PRO API"
-        }), { headers: cors });
+        }, 200, cors);
       }
 
-      if (url.pathname === "/api/build" && request.method === "POST") {
-        return await build(request, env, cors);
+      if (path === "/api/config" && request.method === "GET") {
+        return response({
+          ok: true,
+          upi_id: UPI_ID,
+          amount: PREMIUM_AMOUNT,
+          days: PREMIUM_DAYS
+        }, 200, cors);
       }
 
-      if (url.pathname === "/api/status" && request.method === "GET") {
+      if (path === "/api/payment/submit" && request.method === "POST") {
+        return await submitPayment(request, env, cors);
+      }
+
+      if (path === "/api/payment/my" && request.method === "GET") {
+        return await myPayments(request, env, cors);
+      }
+
+      if (path === "/api/admin/payments" && request.method === "GET") {
+        await requireAdmin(request, env);
+        const data = await db(env,
+          "premium_payments?select=*&status=eq.pending&order=created_at.desc",
+          "GET"
+        );
+        return response({ ok: true, payments: data }, 200, cors);
+      }
+
+      if (path === "/api/admin/payment/decision" && request.method === "POST") {
+        return await paymentDecision(request, env, cors);
+      }
+
+      if (path === "/api/build" && request.method === "POST") {
+        const user = await requirePremium(request, env);
+        return await build(request, env, cors, user);
+      }
+
+      if (path === "/api/status" && request.method === "GET") {
         return await status(url, env, cors);
       }
 
-      if (url.pathname === "/api/download" && request.method === "GET") {
+      if (path === "/api/download" && request.method === "GET") {
         return await download(url, env, cors);
       }
 
@@ -74,6 +112,242 @@ function config(env) {
   };
 }
 
+function supabaseConfig(env) {
+  if (!env.SUPABASE_URL ||
+      !env.SUPABASE_ANON_KEY ||
+      !env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("Supabase Cloudflare settings are missing.");
+  }
+
+  return {
+    url: env.SUPABASE_URL.replace(/\/$/, ""),
+    anon: env.SUPABASE_ANON_KEY,
+    service: env.SUPABASE_SERVICE_ROLE_KEY
+  };
+}
+
+async function getUser(request, env) {
+  const s = supabaseConfig(env);
+  const auth = request.headers.get("Authorization") || "";
+
+  if (!auth.startsWith("Bearer ")) {
+    throw new Error("Please login first.");
+  }
+
+  const r = await fetch(s.url + "/auth/v1/user", {
+    headers: {
+      "apikey": s.anon,
+      "Authorization": auth
+    }
+  });
+
+  if (!r.ok) {
+    throw new Error("Login expired. Please login again.");
+  }
+
+  return await r.json();
+}
+
+async function requireAdmin(request, env) {
+  const user = await getUser(request, env);
+  const adminEmail = String(env.ADMIN_EMAIL || "").toLowerCase();
+
+  if (!adminEmail || String(user.email || "").toLowerCase() !== adminEmail) {
+    throw new Error("Admin access denied.");
+  }
+
+  return user;
+}
+
+async function db(env, path, method = "GET", body = null) {
+  const s = supabaseConfig(env);
+
+  const options = {
+    method,
+    headers: {
+      "apikey": s.service,
+      "Authorization": "Bearer " + s.service,
+      "Content-Type": "application/json",
+      "Prefer": "return=representation"
+    }
+  };
+
+  if (body !== null) {
+    options.body = JSON.stringify(body);
+  }
+
+  const r = await fetch(s.url + "/rest/v1/" + path, options);
+  const text = await r.text();
+
+  if (!r.ok) {
+    throw new Error("Database error: " + text.slice(0, 500));
+  }
+
+  return text ? JSON.parse(text) : [];
+}
+
+async function membership(userId, env) {
+  const rows = await db(
+    env,
+    "premium_members?select=status,expires_at&user_id=eq." +
+    encodeURIComponent(userId),
+    "GET"
+  );
+
+  if (!rows.length) return false;
+
+  const m = rows[0];
+
+  return m.status === "active" &&
+    m.expires_at &&
+    new Date(m.expires_at).getTime() > Date.now();
+}
+
+async function requirePremium(request, env) {
+  const user = await getUser(request, env);
+
+  if (!(await membership(user.id, env))) {
+    throw new Error("Premium membership required. Please activate Premium.");
+  }
+
+  return user;
+}
+
+async function submitPayment(request, env, cors) {
+  const user = await getUser(request, env);
+  const body = await request.json();
+
+  const transactionId = String(body.transaction_id || "").trim();
+
+  if (transactionId.length < 6 || transactionId.length > 100) {
+    return response({
+      ok: false,
+      error: "Enter a valid transaction ID."
+    }, 400, cors);
+  }
+
+  const existing = await db(
+    env,
+    "premium_payments?select=id&transaction_id=eq." +
+    encodeURIComponent(transactionId),
+    "GET"
+  );
+
+  if (existing.length) {
+    return response({
+      ok: false,
+      error: "This transaction ID has already been submitted."
+    }, 409, cors);
+  }
+
+  const inserted = await db(env, "premium_payments", "POST", {
+    user_id: user.id,
+    amount: PREMIUM_AMOUNT,
+    transaction_id: transactionId,
+    status: "pending"
+  });
+
+  return response({
+    ok: true,
+    message: "Payment submitted. Waiting for admin verification.",
+    payment: inserted[0] || null
+  }, 200, cors);
+}
+
+async function myPayments(request, env, cors) {
+  const user = await getUser(request, env);
+
+  const payments = await db(
+    env,
+    "premium_payments?select=id,amount,transaction_id,status,created_at,verified_at&user_id=eq." +
+    encodeURIComponent(user.id) +
+    "&order=created_at.desc",
+    "GET"
+  );
+
+  const active = await membership(user.id, env);
+
+  const members = await db(
+    env,
+    "premium_members?select=status,started_at,expires_at&user_id=eq." +
+    encodeURIComponent(user.id),
+    "GET"
+  );
+
+  return response({
+    ok: true,
+    payments,
+    premium_active: active,
+    membership: members[0] || null
+  }, 200, cors);
+}
+
+async function paymentDecision(request, env, cors) {
+  await requireAdmin(request, env);
+
+  const body = await request.json();
+  const paymentId = String(body.payment_id || "");
+  const decision = String(body.decision || "");
+
+  if (!/^[0-9a-f-]{36}$/i.test(paymentId)) {
+    return response({ ok: false, error: "Invalid payment ID." }, 400, cors);
+  }
+
+  if (!["approved", "rejected"].includes(decision)) {
+    return response({ ok: false, error: "Invalid decision." }, 400, cors);
+  }
+
+  const rows = await db(
+    env,
+    "premium_payments?select=*&id=eq." + encodeURIComponent(paymentId),
+    "GET"
+  );
+
+  if (!rows.length || rows[0].status !== "pending") {
+    return response({
+      ok: false,
+      error: "Payment not found or already processed."
+    }, 404, cors);
+  }
+
+  const payment = rows[0];
+
+  if (decision === "approved") {
+    const now = new Date();
+    const expiry = new Date(now.getTime() + PREMIUM_DAYS * 86400000);
+
+    await db(
+      env,
+      "premium_members?on_conflict=user_id",
+      "POST",
+      {
+        user_id: payment.user_id,
+        plan: "30_days",
+        status: "active",
+        started_at: now.toISOString(),
+        expires_at: expiry.toISOString()
+      }
+    );
+  }
+
+  await db(
+    env,
+    "premium_payments?id=eq." + encodeURIComponent(paymentId),
+    "PATCH",
+    {
+      status: decision,
+      verified_at: new Date().toISOString()
+    }
+  );
+
+  return response({
+    ok: true,
+    message: decision === "approved"
+      ? "Payment approved. Premium activated for 30 days."
+      : "Payment rejected."
+  }, 200, cors);
+}
+
 async function gh(path, env, options = {}) {
   const c = config(env);
 
@@ -89,7 +363,8 @@ async function gh(path, env, options = {}) {
   });
 
   if (!r.ok) {
-    throw new Error("GitHub API " + r.status + ": " + (await r.text()).slice(0, 500));
+    throw new Error("GitHub API " + r.status + ": " +
+      (await r.text()).slice(0, 500));
   }
 
   return r;
@@ -128,7 +403,7 @@ async function upload(path, file, env) {
   );
 }
 
-async function build(request, env, cors) {
+async function build(request, env, cors, user) {
   const c = config(env);
   const form = await request.formData();
 
@@ -194,20 +469,25 @@ async function build(request, env, cors) {
     const icon = form.get("app_icon");
     if (icon instanceof File && icon.size) {
       const ext = (icon.name.split(".").pop() || "png").toLowerCase();
+
       if (!["png", "jpg", "jpeg", "webp"].includes(ext)) {
         throw new Error("Icon must be PNG, JPG, JPEG or WEBP");
       }
+
       await save("app_icon", "icon/icon." + ext, 5 * 1024 * 1024);
     }
 
     const images = form.getAll("images");
+
     for (const file of images) {
       if (!(file instanceof File) || !file.size) continue;
 
       total += file.size;
       if (total > MAX_TOTAL) throw new Error("Total upload limit is 25 MB");
 
-      const name = file.name.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g, "_");
+      const name = file.name.split(/[\\/]/).pop()
+        .replace(/[^a-zA-Z0-9._-]/g, "_");
+
       await upload(folder + "images/" + name, file, env);
     }
 
@@ -235,7 +515,8 @@ async function build(request, env, cors) {
     return response({
       ok: true,
       build_id: id,
-      message: "Build request submitted"
+      message: "Build request submitted",
+      user_id: user.id
     }, 200, cors);
 
   } catch (e) {
@@ -329,7 +610,8 @@ async function download(url, env, cors) {
 
   const headers = new Headers(cors);
   headers.set("Content-Type", "application/zip");
-  headers.set("Content-Disposition", `attachment; filename="HTML-TOOL-PRO-${id}.zip"`);
+  headers.set("Content-Disposition",
+    `attachment; filename="HTML-TOOL-PRO-${id}.zip"`);
 
   return new Response(file.body, {
     status: 200,
