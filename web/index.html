@@ -37,24 +37,36 @@ iframe{width:100%;height:300px;border:0;background:#fff;border-radius:8px}
 hr{border:0;border-top:1px solid #34465f;margin:16px 0}
 a{color:#66caff}
 small{color:#aabbd0}
+.password-wrap{display:flex;gap:6px;align-items:center}
+.password-wrap input{flex:1;min-width:0}
+.password-wrap button{flex:0 0 52px;padding:12px;margin:6px 0 12px}
 </style>
 </head>
 <body>
+
 <header>
 <h1>HTML TOOL PRO</h1>
 <p>HTML Editor • Converter • Premium APK Builder</p>
 </header>
 
 <main>
+
 <section class="card" id="authCard">
 <h2>Account Login / Sign Up</h2>
-<input id="email" type="email" placeholder="Email address">
-<input id="password" type="password" placeholder="Password">
+
+<input id="email" type="email" placeholder="Email address" autocomplete="email">
+
+<div class="password-wrap">
+<input id="password" type="password" placeholder="Password" autocomplete="current-password">
+<button type="button" class="secondary" id="passwordToggle" onclick="togglePassword()" aria-label="Show password">👁️</button>
+</div>
+
 <div class="row">
 <button onclick="signUp()">Sign Up</button>
 <button onclick="signIn()">Login</button>
 <button class="secondary" onclick="resetPassword()">Forgot Password</button>
 </div>
+
 <p class="muted">Sign Up के बाद Supabase की email confirmation लागू हो सकती है।</p>
 <div id="authMsg" class="status">Please login or create an account.</div>
 </section>
@@ -72,19 +84,25 @@ small{color:#aabbd0}
 <section class="card hidden" id="premiumCard">
 <h2>Get Premium</h2>
 <p>Premium Plan: <b>₹99 / 30 Days</b></p>
+
 <div id="paymentInfo" class="status">Loading payment details...</div>
+
 <button onclick="openUPI()">Pay with UPI App</button>
 <hr>
+
 <label>UPI Transaction ID</label>
 <input id="transactionId" placeholder="Enter payment transaction ID">
+
 <button onclick="submitPayment()">Submit Payment for Approval</button>
 <div id="paymentMsg" class="status">Payment approval is manual.</div>
+
 <h3>My Payment History</h3>
 <div id="myPayments" class="status">No payment history loaded.</div>
 </section>
 
 <section class="card hidden" id="adminCard">
 <h2>Admin Payment Approval</h2>
+<p class="muted">Only the Admin account authorized by the Worker can approve payments.</p>
 <button onclick="loadAdminPayments()">Refresh Pending Payments</button>
 <div id="adminPayments" class="status">No payments loaded.</div>
 </section>
@@ -97,6 +115,7 @@ small{color:#aabbd0}
 
 <section class="card" id="editorTab">
 <h2>HTML Editor</h2>
+
 <textarea id="htmlEditor" placeholder="Write or paste your HTML code here..."><!DOCTYPE html>
 <html>
 <head>
@@ -109,19 +128,23 @@ small{color:#aabbd0}
 <p>My first HTML app.</p>
 </body>
 </html></textarea>
+
 <div class="row">
 <button onclick="previewHTML()">Preview HTML</button>
 <button class="secondary" onclick="downloadHTML()">Download HTML</button>
 <button class="secondary" onclick="clearEditor()">Clear</button>
 </div>
+
 <h3>Live Preview</h3>
 <iframe id="previewFrame" title="HTML Preview"></iframe>
 </section>
 
 <section class="card hidden" id="converterTab">
 <h2>Text to HTML Converter</h2>
+
 <textarea id="plainText" placeholder="Write your text here..."></textarea>
 <button onclick="convertText()">Convert to HTML</button>
+
 <textarea id="convertedHTML" placeholder="Converted HTML appears here..."></textarea>
 <button class="secondary" onclick="copyConverted()">Copy HTML</button>
 <button class="secondary" onclick="downloadConverted()">Download HTML</button>
@@ -129,9 +152,11 @@ small{color:#aabbd0}
 
 <section class="card hidden" id="builderTab">
 <h2>Premium APK Builder</h2>
+
 <div id="builderLock" class="status">Login and active Premium membership required to build APK.</div>
 
 <div id="builderFields" class="hidden">
+
 <label>App Type</label>
 <select id="appType">
 <option value="normal">Normal HTML App</option>
@@ -149,32 +174,41 @@ small{color:#aabbd0}
 <label>HTML File</label>
 <input id="htmlFile" type="file" accept=".html,.htm">
 </div>
+
 <div id="zipInput" class="hidden">
 <label>Website ZIP</label>
 <input id="websiteZip" type="file" accept=".zip">
 </div>
+
 <div id="urlInput" class="hidden">
 <label>Website URL</label>
 <input id="websiteUrl" type="url" placeholder="https://example.com">
 </div>
 
 <hr>
+
 <label>App Name</label>
 <input id="appName" maxlength="40" placeholder="My HTML App" value="My HTML App">
+
 <label>Package Name</label>
 <input id="packageName" placeholder="com.example.myapp" value="com.example.myapp">
+
 <label>Version Name</label>
 <input id="versionName" placeholder="1.0" value="1.0">
+
 <label>App Icon (optional)</label>
 <input id="appIcon" type="file" accept="image/png,image/jpeg">
+
 <button onclick="startBuild()">Build APK</button>
 <div id="buildStatus" class="status">Ready to build.</div>
+
 </div>
 </section>
 
 <footer class="muted" style="text-align:center;padding:20px">
 HTML TOOL PRO • Use responsibly
 </footer>
+
 </main>
 
 <script>
@@ -182,100 +216,194 @@ const SUPABASE_URL = "https://lnpnvwaklqxcyrwgsjcn.supabase.co";
 const SUPABASE_KEY = "sb_publishable_nd3kjuixkX4avqWIYUFK3Q_4dQPc7dH";
 const API_BASE = "https://html-tool-pro-api.jaydebbarua05.workers.dev";
 
-/* Replace this with the SAME admin email configured in Cloudflare ADMIN_EMAIL */
-const ADMIN_EMAIL = "YOUR_ADMIN_EMAIL@example.com";
-
 const supabase = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
 let currentSession = null;
-let paymentConfig = {upi_id:"7008220472@ptyes",amount:99,days:30};
+let paymentConfig = {
+  upi_id:"7008220472@ptyes",
+  amount:99,
+  days:30
+};
 let latestBuildId = null;
 
 const $ = id => document.getElementById(id);
+
 function message(id,text,good=false){
   $(id).textContent=text;
   $(id).className="status "+(good?"good":"");
 }
+
+/* PASSWORD SHOW / HIDE */
+function togglePassword(){
+  const field=$("password");
+  const button=$("passwordToggle");
+
+  if(field.type==="password"){
+    field.type="text";
+    button.textContent="🙈";
+    button.setAttribute("aria-label","Hide password");
+  }else{
+    field.type="password";
+    button.textContent="👁️";
+    button.setAttribute("aria-label","Show password");
+  }
+}
+
 function escapeHTML(value){
   return String(value).replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
   }[c]));
 }
+
 async function getSession(){
   const {data,error}=await supabase.auth.getSession();
   if(error) throw error;
   currentSession=data.session;
   return currentSession;
 }
+
 async function api(path,options={}){
   const session=await getSession();
   const headers=new Headers(options.headers||{});
-  if(session?.access_token) headers.set("Authorization","Bearer "+session.access_token);
+
+  if(session?.access_token){
+    headers.set("Authorization","Bearer "+session.access_token);
+  }
+
   if(options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")){
     headers.set("Content-Type","application/json");
   }
-  const response=await fetch(API_BASE+path,{...options,headers});
+
+  const response=await fetch(API_BASE+path,{
+    ...options,
+    headers
+  });
+
   const type=response.headers.get("content-type")||"";
+
   if(type.includes("application/json")){
     const data=await response.json();
-    if(!response.ok || data.ok===false) throw new Error(data.message||data.error||"Request failed");
+    if(!response.ok || data.ok===false){
+      throw new Error(data.message||data.error||"Request failed");
+    }
     return data;
   }
-  if(!response.ok) throw new Error(await response.text());
+
+  if(!response.ok){
+    throw new Error(await response.text());
+  }
+
   return response;
 }
 
+/* SIGN UP */
 async function signUp(){
-  const email=$("email").value.trim(),password=$("password").value;
-  if(!email||password.length<6){message("authMsg","Enter email and a password of at least 6 characters.");return;}
+  const email=$("email").value.trim();
+  const password=$("password").value;
+
+  if(!email || password.length<6){
+    message("authMsg","Enter email and a password of at least 6 characters.");
+    return;
+  }
+
   try{
-    const {data,error}=await supabase.auth.signUp({email,password});
+    const {data,error}=await supabase.auth.signUp({
+      email,
+      password
+    });
+
     if(error) throw error;
+
     if(data.session){
       currentSession=data.session;
       message("authMsg","Account created. You are logged in.",true);
       await updateUI();
     }else{
-      message("authMsg","Account created. Check your email if confirmation is enabled, then log in.",true);
+      message(
+        "authMsg",
+        "Account created. Check your email if confirmation is enabled, then log in.",
+        true
+      );
     }
-  }catch(e){message("authMsg",e.message);}
+  }catch(e){
+    message("authMsg",e.message);
+  }
 }
+
+/* LOGIN */
 async function signIn(){
   try{
     const {data,error}=await supabase.auth.signInWithPassword({
-      email:$("email").value.trim(),password:$("password").value
+      email:$("email").value.trim(),
+      password:$("password").value
     });
+
     if(error) throw error;
+
     currentSession=data.session;
     message("authMsg","Login successful.",true);
     await updateUI();
-  }catch(e){message("authMsg",e.message);}
+
+  }catch(e){
+    message("authMsg",e.message);
+  }
 }
+
+/* FORGOT PASSWORD */
 async function resetPassword(){
   const email=$("email").value.trim();
-  if(!email){message("authMsg","Enter your email address first.");return;}
+
+  if(!email){
+    message("authMsg","Enter your email address first.");
+    return;
+  }
+
   try{
     const {error}=await supabase.auth.resetPasswordForEmail(email);
     if(error) throw error;
-    message("authMsg","If the account exists, a password reset email will be sent.",true);
-  }catch(e){message("authMsg",e.message);}
+
+    message(
+      "authMsg",
+      "If the account exists, a password reset email will be sent.",
+      true
+    );
+  }catch(e){
+    message("authMsg",e.message);
+  }
 }
+
+/* LOGOUT */
 async function signOut(){
-  await supabase.auth.signOut();
-  currentSession=null;
-  await updateUI();
+  try{
+    await supabase.auth.signOut();
+    currentSession=null;
+    await updateUI();
+    message("authMsg","You have logged out.",true);
+  }catch(e){
+    message("authMsg",e.message);
+  }
 }
-function isAdmin(){
-  return currentSession?.user?.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase()
-    && ADMIN_EMAIL!=="YOUR_ADMIN_EMAIL@example.com";
-}
+
+/* UPDATE ACCOUNT UI */
 async function updateUI(){
   await getSession();
+
   const logged=!!currentSession;
+
   $("authCard").classList.toggle("hidden",logged);
   $("accountCard").classList.toggle("hidden",!logged);
   $("premiumCard").classList.toggle("hidden",!logged);
-  $("userEmail").textContent=logged?currentSession.user.email:"";
-  $("adminCard").classList.toggle("hidden",!logged||!isAdmin());
+
+  $("adminCard").classList.toggle("hidden",!logged);
+
+  $("userEmail").textContent=logged
+    ?currentSession.user.email
+    :"";
+
   if(logged){
     await loadPaymentConfig();
     await refreshAccount();
@@ -285,151 +413,284 @@ async function updateUI(){
     $("premiumStatus").textContent="Please login.";
   }
 }
+
+/* PAYMENT CONFIG */
 async function loadPaymentConfig(){
   try{
     const data=await api("/api/config");
+
     paymentConfig={
       upi_id:data.upi_id||data.UPI_ID||paymentConfig.upi_id,
       amount:Number(data.amount||data.premium_amount||paymentConfig.amount),
       days:Number(data.days||data.premium_days||paymentConfig.days)
     };
+
     $("paymentInfo").textContent=
       "UPI ID: "+paymentConfig.upi_id+
       "\nAmount: ₹"+paymentConfig.amount+
       "\nPremium Duration: "+paymentConfig.days+" days";
+
   }catch(e){
-    $("paymentInfo").textContent="UPI ID: "+paymentConfig.upi_id+
+    $("paymentInfo").textContent=
+      "UPI ID: "+paymentConfig.upi_id+
       "\nAmount: ₹"+paymentConfig.amount+
       "\nPremium Duration: "+paymentConfig.days+" days";
   }
 }
+
+/* UPI PAYMENT */
 function openUPI(){
   const url="upi://pay?pa="+encodeURIComponent(paymentConfig.upi_id)+
     "&pn="+encodeURIComponent("HTML TOOL PRO")+
     "&am="+encodeURIComponent(paymentConfig.amount)+
     "&cu=INR&tn="+encodeURIComponent("HTML TOOL PRO Premium");
+
   location.href=url;
 }
+
+/* SUBMIT PAYMENT */
 async function submitPayment(){
   const transaction_id=$("transactionId").value.trim();
-  if(transaction_id.length<6){message("paymentMsg","Please enter a valid transaction ID.");return;}
+
+  if(transaction_id.length<6){
+    message("paymentMsg","Please enter a valid transaction ID.");
+    return;
+  }
+
   try{
     await api("/api/payment/submit",{
-      method:"POST",body:JSON.stringify({transaction_id})
+      method:"POST",
+      body:JSON.stringify({transaction_id})
     });
-    message("paymentMsg","Payment details submitted. Admin verification is pending.",true);
+
+    message(
+      "paymentMsg",
+      "Payment details submitted. Admin verification is pending.",
+      true
+    );
+
     $("transactionId").value="";
     await refreshAccount();
-  }catch(e){message("paymentMsg",e.message);}
+
+  }catch(e){
+    message("paymentMsg",e.message);
+  }
 }
+
+/* REFRESH PREMIUM ACCOUNT */
 async function refreshAccount(){
   try{
     const data=await api("/api/payment/my");
     const active=!!data.premium_active;
+
     $("premiumStatus").textContent=active
       ?"Premium Active\nYou can use the APK Builder."
       :"Premium not active. Submit payment details for admin verification.";
+
     $("premiumStatus").className="status "+(active?"good":"");
+
     $("builderFields").classList.toggle("hidden",!active);
     $("builderLock").classList.toggle("hidden",active);
-    $("builderLock").textContent=active?"Premium Active":"Premium membership is required.";
+
+    $("builderLock").textContent=active
+      ?"Premium Active"
+      :"Premium membership is required.";
+
     const payments=data.payments||[];
+
     $("myPayments").innerHTML=payments.length
-      ?payments.map(p=>"<div class='status'>Transaction: "+escapeHTML(p.transaction_id||"")+
-        "<br>Status: "+escapeHTML(p.status||"pending")+"</div>").join("")
+      ?payments.map(p=>
+        "<div class='status'>Transaction: "+
+        escapeHTML(p.transaction_id||"")+
+        "<br>Status: "+
+        escapeHTML(p.status||"pending")+
+        "</div>"
+      ).join("")
       :"No payment history found.";
+
   }catch(e){
     message("premiumStatus","Could not load membership: "+e.message);
   }
 }
+
+/* ADMIN PAYMENT LIST */
 async function loadAdminPayments(){
   try{
     const data=await api("/api/admin/payments");
     const payments=data.payments||[];
-    if(!payments.length){$("adminPayments").textContent="No pending payments.";return;}
+
+    if(!payments.length){
+      $("adminPayments").textContent="No pending payments.";
+      return;
+    }
+
     $("adminPayments").innerHTML="";
+
     payments.forEach(p=>{
       const div=document.createElement("div");
       div.className="status";
+
       const details=document.createElement("div");
-      details.textContent="User: "+(p.user_id||"")+
+
+      details.textContent=
+        "User: "+(p.user_id||"")+
         "\nTransaction ID: "+(p.transaction_id||"")+
         "\nStatus: "+(p.status||"pending");
+
       const approve=document.createElement("button");
       approve.textContent="Approve";
-      approve.onclick=()=>decidePayment(p.id,"approve");
+
+      approve.onclick=()=>decidePayment(p.id,"approved");
+
       const reject=document.createElement("button");
       reject.textContent="Reject";
       reject.className="danger";
-      reject.onclick=()=>decidePayment(p.id,"reject");
+
+      reject.onclick=()=>decidePayment(p.id,"rejected");
+
       div.append(details,approve,reject);
       $("adminPayments").append(div);
     });
-  }catch(e){message("adminPayments",e.message);}
+
+  }catch(e){
+    message("adminPayments",e.message);
+  }
 }
+
+/* ADMIN APPROVE / REJECT */
 async function decidePayment(payment_id,decision){
-  if(!confirm("Are you sure you want to "+decision+" this payment?"))return;
+  if(!confirm("Are you sure you want to "+decision+" this payment?")){
+    return;
+  }
+
   try{
     await api("/api/admin/payment/decision",{
-      method:"POST",body:JSON.stringify({payment_id,decision})
+      method:"POST",
+      body:JSON.stringify({payment_id,decision})
     });
+
     await loadAdminPayments();
     await refreshAccount();
-  }catch(e){alert(e.message);}
+
+  }catch(e){
+    alert(e.message);
+  }
 }
+
+/* TABS */
 function showTab(tab){
   ["editor","converter","builder"].forEach(name=>{
     $(name+"Tab").classList.toggle("hidden",name!==tab);
   });
 }
+
+/* HTML EDITOR */
 function previewHTML(){
   $("previewFrame").srcdoc=$("htmlEditor").value;
 }
+
 function downloadBlob(blob,name){
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
-  a.href=url;a.download=name;a.click();
+
+  a.href=url;
+  a.download=name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
   setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
+
 function downloadHTML(){
-  downloadBlob(new Blob([$("htmlEditor").value],{type:"text/html"}),"index.html");
+  downloadBlob(
+    new Blob([$("htmlEditor").value],{type:"text/html"}),
+    "index.html"
+  );
 }
+
 function clearEditor(){
-  if(confirm("Clear the editor?")){$("htmlEditor").value="";previewHTML();}
+  if(confirm("Clear the editor?")){
+    $("htmlEditor").value="";
+    previewHTML();
+  }
 }
+
+/* TEXT CONVERTER */
 function convertText(){
   const text=$("plainText").value;
-  const html="<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>My Page</title>\n</head>\n<body>\n<p>"+escapeHTML(text).replace(/\n/g,"<br>")+"</p>\n</body>\n</html>";
+
+  const html=
+`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Page</title>
+</head>
+<body>
+<p>${escapeHTML(text).replace(/\n/g,"<br>")}</p>
+</body>
+</html>`;
+
   $("convertedHTML").value=html;
 }
+
 async function copyConverted(){
-  try{await navigator.clipboard.writeText($("convertedHTML").value);alert("HTML copied.");}
-  catch(e){alert("Copy not available. Select and copy the text manually.");}
+  try{
+    await navigator.clipboard.writeText($("convertedHTML").value);
+    alert("HTML copied.");
+  }catch(e){
+    alert("Copy not available. Select and copy the text manually.");
+  }
 }
+
 function downloadConverted(){
-  downloadBlob(new Blob([$("convertedHTML").value],{type:"text/html"}),"converted.html");
+  downloadBlob(
+    new Blob([$("convertedHTML").value],{type:"text/html"}),
+    "converted.html"
+  );
 }
+
+/* APK BUILDER INPUTS */
 function updateBuildInputs(){
   const type=$("contentType").value;
+
   $("htmlInput").classList.toggle("hidden",type!=="html");
   $("zipInput").classList.toggle("hidden",type!=="website_zip");
   $("urlInput").classList.toggle("hidden",type!=="url");
 }
+
 function validPackage(name){
   return /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*){1,}$/.test(name);
 }
+
+/* START APK BUILD */
 async function startBuild(){
   const status="buildStatus";
+
   try{
     const data=await api("/api/payment/my");
-    if(!data.premium_active)throw new Error("Active Premium membership required.");
+
+    if(!data.premium_active){
+      throw new Error("Active Premium membership required.");
+    }
+
     const appName=$("appName").value.trim();
     const packageName=$("packageName").value.trim();
     const versionName=$("versionName").value.trim();
     const contentType=$("contentType").value;
-    if(!appName||!versionName)throw new Error("Enter app name and version.");
-    if(!validPackage(packageName))throw new Error("Invalid package name. Example: com.example.myapp");
+
+    if(!appName||!versionName){
+      throw new Error("Enter app name and version.");
+    }
+
+    if(!validPackage(packageName)){
+      throw new Error("Invalid package name. Example: com.example.myapp");
+    }
+
     const form=new FormData();
+
     form.append("content_type",contentType);
     form.append("app_type",$("appType").value);
     form.append("app_name",appName);
@@ -438,76 +699,165 @@ async function startBuild(){
 
     if(contentType==="html"){
       const file=$("htmlFile").files[0];
-      if(!file)throw new Error("Select an HTML file.");
+
+      if(!file){
+        throw new Error("Select an HTML file.");
+      }
+
       form.append("html_file",file);
+
     }else if(contentType==="website_zip"){
       const file=$("websiteZip").files[0];
-      if(!file)throw new Error("Select a website ZIP file.");
+
+      if(!file){
+        throw new Error("Select a website ZIP file.");
+      }
+
       form.append("website_zip",file);
+
     }else{
       const url=$("websiteUrl").value.trim();
-      if(!/^https?:\/\/.+/i.test(url))throw new Error("Enter a valid website URL.");
+
+      if(!/^https?:\/\/.+/i.test(url)){
+        throw new Error("Enter a valid website URL.");
+      }
+
       form.append("website_url",url);
     }
+
     const icon=$("appIcon").files[0];
-    if(icon)form.append("app_icon",icon);
+
+    if(icon){
+      form.append("app_icon",icon);
+    }
 
     message(status,"Uploading build request...");
-    const result=await api("/api/build",{method:"POST",body:form});
+
+    const result=await api("/api/build",{
+      method:"POST",
+      body:form
+    });
+
     latestBuildId=result.build_id;
-    if(!latestBuildId)throw new Error("Build ID missing from server response.");
-    message(status,"Build request submitted.\nBuild ID: "+latestBuildId+"\nChecking build status...");
+
+    if(!latestBuildId){
+      throw new Error("Build ID missing from server response.");
+    }
+
+    message(
+      status,
+      "Build request submitted.\nBuild ID: "+
+      latestBuildId+
+      "\nChecking build status..."
+    );
+
     pollBuild(latestBuildId);
-  }catch(e){message(status,"Build error: "+e.message);}
+
+  }catch(e){
+    message(status,"Build error: "+e.message);
+  }
 }
+
+/* CHECK BUILD STATUS */
 async function pollBuild(buildId){
   const status="buildStatus";
+
   for(let i=0;i<90;i++){
+
     await new Promise(resolve=>setTimeout(resolve,10000));
+
     try{
-      const data=await api("/api/status?build_id="+encodeURIComponent(buildId));
+      const data=await api(
+        "/api/status?build_id="+encodeURIComponent(buildId)
+      );
+
       if(!data.found){
-        message(status,"Build queued or waiting for GitHub Actions...\nBuild ID: "+buildId);
+        message(
+          status,
+          "Build queued or waiting for GitHub Actions...\nBuild ID: "+buildId
+        );
         continue;
       }
-      message(status,"Build status: "+(data.status||"unknown")+
+
+      message(
+        status,
+        "Build status: "+(data.status||"unknown")+
         "\nConclusion: "+(data.conclusion||"pending")+
-        "\nBuild ID: "+buildId);
+        "\nBuild ID: "+buildId
+      );
+
       if(data.status==="completed"){
+
         if(data.conclusion==="success"){
+
           const btn=document.createElement("button");
           btn.textContent="Download APK ZIP";
           btn.onclick=()=>downloadBuild(buildId);
+
           $(status).append(document.createElement("br"),btn);
+
         }else{
-          message(status,"Build failed. Open the workflow run to inspect the error.\n"+
-            (data.run_url||""));
+
+          message(
+            status,
+            "Build failed. Open the workflow run to inspect the error.\n"+
+            (data.run_url||"")
+          );
         }
+
         return;
       }
-    }catch(e){message(status,"Status check: "+e.message);}
+
+    }catch(e){
+      message(status,"Status check: "+e.message);
+    }
   }
-  message(status,"Build is taking longer than expected. Your Build ID: "+buildId+
-    "\nYou can check again later.");
+
+  message(
+    status,
+    "Build is taking longer than expected. Your Build ID: "+buildId+
+    "\nYou can check again later."
+  );
 }
+
+/* DOWNLOAD APK ZIP */
 async function downloadBuild(buildId){
   try{
-    const response=await api("/api/download?build_id="+encodeURIComponent(buildId));
+    const response=await api(
+      "/api/download?build_id="+encodeURIComponent(buildId)
+    );
+
     const blob=await response.blob();
+
     downloadBlob(blob,"HTML-TOOL-PRO-"+buildId+".zip");
-    message("buildStatus","Download started. Extract the ZIP file to find the APK.");
-  }catch(e){message("buildStatus","Download error: "+e.message);}
+
+    message(
+      "buildStatus",
+      "Download started. Extract the ZIP file to find the APK."
+    );
+
+  }catch(e){
+    message("buildStatus","Download error: "+e.message);
+  }
 }
+
+/* AUTH STATE */
 supabase.auth.onAuthStateChange((_event,session)=>{
   currentSession=session;
   setTimeout(()=>updateUI(),0);
 });
+
+/* INITIAL LOAD */
 (async()=>{
   try{
     await updateUI();
     previewHTML();
-  }catch(e){message("authMsg",e.message);}
+    updateBuildInputs();
+  }catch(e){
+    message("authMsg",e.message);
+  }
 })();
 </script>
+
 </body>
 </html>
