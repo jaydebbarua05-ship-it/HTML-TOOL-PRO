@@ -1,13 +1,9 @@
-
-<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html><html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#101827">
-<title>HTML TOOL PRO</title>
-
-<style>
+<title>HTML TOOL PRO</title><style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#101827;color:#fff}
 header{background:#17243a;padding:20px 12px;text-align:center;border-bottom:2px solid #13b8a6}
@@ -40,56 +36,58 @@ footer{text-align:center;padding:20px;color:#9baec3;font-size:12px}
 .premium{border:1px solid #d9ad45;background:#29291f}
 .price{font-size:30px;color:#ffd66b;font-weight:bold}
 .hidden{display:none!important}
-</style>
-</head>
 
-<body>
-
-<header>
+/* PASSWORD EYE BUTTON */
+.password-box{
+ display:flex;
+ align-items:center;
+ gap:8px;
+}
+.password-box input{
+ flex:1;
+ min-width:0;
+}
+.eye-btn{
+ width:48px;
+ height:44px;
+ flex-shrink:0;
+ border:1px solid #465b75;
+ border-radius:7px;
+ background:#293952;
+ color:white;
+ font-size:19px;
+ cursor:pointer;
+}
+</style></head><body><header>
 <h1>HTML TOOL PRO</h1>
 <p>HTML Editor • Text to HTML • Premium APK Builder</p>
-</header>
-
-<div class="tabs">
+</header><div class="tabs">
 <button class="active" onclick="showTab('account',this)">Account</button>
 <button onclick="showTab('editor',this)">HTML Editor</button>
 <button onclick="showTab('converter',this)">Text to HTML</button>
 <button onclick="showTab('builder',this)">APK Builder</button>
-</div>
-
-<div class="container">
-
-<!-- ACCOUNT -->
-<section id="account" class="panel active">
-
-<div class="card" id="authCard">
-<h2>My Account</h2>
-
-<label>Email Address</label>
+</div><div class="container"><!-- ACCOUNT --><section id="account" class="panel active"><div class="card" id="authCard">
+<h2>My Account</h2><label>Email Address</label>
 <input type="email" id="email" placeholder="Enter your email">
 
 <label>Password</label>
-<input type="password" id="password" placeholder="Enter password">
 
-<button class="action" onclick="signUp()">Create Account</button>
+<div class="password-box">
+<input type="password" id="password" placeholder="Enter password">
+<button type="button" class="eye-btn" onclick="togglePassword()" aria-label="Show or hide password">👁</button>
+</div><button class="action" onclick="signUp()">Create Account</button>
 <button class="action secondary" onclick="signIn()">Login</button>
 
 <p class="small">
 Create your account using your email. If email confirmation is enabled,
 check your inbox and confirm your email before logging in.
-</p>
-
-<div class="status" id="authStatus">Please login or create an account.</div>
-</div>
-
-<div class="card hidden" id="userCard">
+</p><div class="status" id="authStatus">Please login or create an account.</div>
+</div><div class="card hidden" id="userCard">
 <h2>Account Details</h2>
 <p id="userEmail" class="small"></p>
 <div class="status" id="memberStatus">Checking membership...</div>
 <button class="action secondary" onclick="logout()">Logout</button>
-</div>
-
-<div class="card premium">
+</div><div class="card premium">
 <h2>HTML TOOL PRO Premium</h2>
 <div class="price">₹99 <span style="font-size:14px">/ month</span></div>
 <p class="small">
@@ -103,12 +101,7 @@ Login to check your Premium membership.
 Payment activation will be connected only after secure server-side
 payment verification is configured.
 </p>
-</div>
-
-</section>
-
-<!-- HTML EDITOR -->
-<section id="editor" class="panel">
+</div></section><!-- HTML EDITOR --><section id="editor" class="panel">
 <div class="card">
 <h2>HTML Editor</h2>
 <label>Write or Paste HTML Code</label>
@@ -116,16 +109,11 @@ payment verification is configured.
 <button class="action" onclick="runPreview()">Run Preview</button>
 <button class="action secondary" onclick="copyCode()">Copy Code</button>
 <button class="action secondary" onclick="downloadHTML()">Download HTML</button>
-</div>
-
-<div class="card">
+</div><div class="card">
 <h3>Live Preview</h3>
 <iframe id="preview" sandbox="allow-scripts allow-forms"></iframe>
 </div>
-</section>
-
-<!-- TEXT CONVERTER -->
-<section id="converter" class="panel">
+</section><!-- TEXT CONVERTER --><section id="converter" class="panel">
 <div class="card">
 <h2>Text to HTML Converter</h2>
 <label>Enter Your Text</label>
@@ -136,10 +124,7 @@ payment verification is configured.
 <button class="action secondary" onclick="copyConverted()">Copy HTML</button>
 <button class="action secondary" onclick="downloadConverted()">Download HTML</button>
 </div>
-</section>
-
-<!-- APK BUILDER -->
-<section id="builder" class="panel">
+</section><!-- APK BUILDER --><section id="builder" class="panel">
 <div class="card" id="builderLocked">
 <h2>Premium Required</h2>
 <p class="small">
@@ -150,43 +135,31 @@ APK Builder is available only to active Premium members.
 <div class="notice">
 Your membership must be activated after verified payment.
 </div>
-</div>
-
-<div class="card hidden" id="builderContent">
+</div><div class="card hidden" id="builderContent">
 <h2>Android APK Builder</h2>
-<p class="small">Create an Android APK from your HTML file, complete website ZIP or website URL.</p>
-
-<label>Build Mode</label>
+<p class="small">Create an Android APK from your HTML file, complete website ZIP or website URL.</p><label>Build Mode</label>
 <select id="contentType" onchange="changeBuildMode()">
+
 <option value="website_zip">Complete Website ZIP</option>
 <option value="html">Single HTML File</option>
 <option value="url">Website URL</option>
-</select>
-
-<div id="htmlUpload" style="display:none">
+</select><div id="htmlUpload" style="display:none">
 <label>Select HTML File (optional if editor has code)</label>
 <input type="file" id="htmlFile" accept=".html,.htm">
 <p class="small">If no file is selected, the HTML Editor code will be used.</p>
-</div>
-
-<div id="zipUpload">
+</div><div id="zipUpload">
 <label>Select Website ZIP</label>
 <input type="file" id="zipFile" accept=".zip">
 <p class="small">ZIP should contain index.html in its root or one folder.</p>
-</div>
-
-<div id="urlUpload" style="display:none">
+</div><div id="urlUpload" style="display:none">
 <label>Website URL</label>
 <input type="url" id="websiteUrl" placeholder="https://example.com">
-</div>
-
-<label>App Type</label>
+</div><label>App Type</label>
 <select id="appType">
+
 <option value="normal">Normal App</option>
 <option value="website">Website App</option>
-</select>
-
-<label>App Name</label>
+</select><label>App Name</label>
 <input id="appName" type="text" value="My HTML App">
 
 <label>Package Name</label>
@@ -200,31 +173,16 @@ Your membership must be activated after verified payment.
 
 <button class="action" id="buildButton" onclick="startBuild()">Build APK</button>
 
-<div class="progress"><div id="progressBar"></div></div>
-
-<div class="status" id="buildStatus">
+<div class="progress"><div id="progressBar"></div></div><div class="status" id="buildStatus">
 Status: Ready. Select your website and start building.
-</div>
-
-<a id="downloadButton" class="download" href="#" target="_blank" rel="noopener">
+</div><a id="downloadButton" class="download" href="#" target="_blank" rel="noopener">
 Download APK
-</a>
-
-<p class="small">
+</a><p class="small">
 After a successful build, click Download APK to download the APK file directly.
 No ZIP extraction is required.
 </p>
 </div>
-</section>
-
-</div>
-
-<footer>HTML TOOL PRO | Powered by GitHub Actions</footer>
-
-<!-- Supabase SDK -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-<script>
+</section></div><footer>HTML TOOL PRO | Powered by GitHub Actions</footer><!-- Supabase SDK --><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
 /* SUPABASE CONFIGURATION */
 const SUPABASE_URL = "https://lnpnvwaklqxcyrwgsjcn.supabase.co";
 const SUPABASE_KEY = "sb_publishable_nd3kjuixkX4avqWIYUFK3Q_4dQPc7dH";
@@ -246,6 +204,20 @@ const GITHUB_REPO = "HTML-TOOL-PRO";
 
 let currentBuildId = null;
 let pollTimer = null;
+
+/* PASSWORD SHOW / HIDE */
+function togglePassword(){
+ const field=document.getElementById("password");
+ const button=document.querySelector(".eye-btn");
+
+ if(field.type==="password"){
+  field.type="text";
+  button.textContent="🙈";
+ }else{
+  field.type="password";
+  button.textContent="👁";
+ }
+}
 
 function showTab(id,button){
  if(id==="builder" && !isPremium){
@@ -708,7 +680,5 @@ async function pollStatus(){
 }
 
 changeBuildMode();
-</script>
-
-</body>
+</script></body>
 </html>
