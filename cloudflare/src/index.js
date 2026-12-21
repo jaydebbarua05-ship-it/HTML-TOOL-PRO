@@ -3,6 +3,7 @@
  * HTML TOOL PRO API
  * Cloudflare Worker
  * Premium Payment + Admin Approval + APK Builder
+ * ADMIN FREE PREMIUM ACCESS
  */
 
 const MAX_TOTAL = 25 * 1024 * 1024;
@@ -56,10 +57,13 @@ export default {
 
       if (path === "/api/admin/payments" && request.method === "GET") {
         await requireAdmin(request, env);
-        const data = await db(env,
+
+        const data = await db(
+          env,
           "premium_payments?select=*&status=eq.pending&order=created_at.desc",
           "GET"
         );
+
         return response({ ok: true, payments: data }, 200, cors);
       }
 
@@ -80,7 +84,10 @@ export default {
         return await download(url, env, cors);
       }
 
-      return response({ ok: false, error: "API not found" }, 404, cors);
+      return response({
+        ok: false,
+        error: "API not found"
+      }, 404, cors);
 
     } catch (e) {
       return response({
@@ -98,6 +105,36 @@ function response(data, status, cors) {
   });
 }
 
+/* =========================
+   ADMIN ACCESS
+========================= */
+
+function isAdminUser(user, env) {
+  const adminEmail = String(env.ADMIN_EMAIL || "")
+    .trim()
+    .toLowerCase();
+
+  const userEmail = String(user.email || "")
+    .trim()
+    .toLowerCase();
+
+  return Boolean(adminEmail && userEmail === adminEmail);
+}
+
+async function requireAdmin(request, env) {
+  const user = await getUser(request, env);
+
+  if (!isAdminUser(user, env)) {
+    throw new Error("Admin access denied.");
+  }
+
+  return user;
+}
+
+/* =========================
+   GITHUB CONFIG
+========================= */
+
 function config(env) {
   if (!env.GH_TOKEN || !env.GH_OWNER || !env.GH_REPO) {
     throw new Error("GitHub Cloudflare settings are missing.");
@@ -112,10 +149,16 @@ function config(env) {
   };
 }
 
+/* =========================
+   SUPABASE CONFIG
+========================= */
+
 function supabaseConfig(env) {
-  if (!env.SUPABASE_URL ||
-      !env.SUPABASE_ANON_KEY ||
-      !env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (
+    !env.SUPABASE_URL ||
+    !env.SUPABASE_ANON_KEY ||
+    !env.SUPABASE_SERVICE_ROLE_KEY
+  ) {
     throw new Error("Supabase Cloudflare settings are missing.");
   }
 
@@ -148,16 +191,9 @@ async function getUser(request, env) {
   return await r.json();
 }
 
-async function requireAdmin(request, env) {
-  const user = await getUser(request, env);
-  const adminEmail = String(env.ADMIN_EMAIL || "").toLowerCase();
-
-  if (!adminEmail || String(user.email || "").toLowerCase() !== adminEmail) {
-    throw new Error("Admin access denied.");
-  }
-
-  return user;
-}
+/* =========================
+   DATABASE
+========================= */
 
 async function db(env, path, method = "GET", body = null) {
   const s = supabaseConfig(env);
@@ -176,15 +212,25 @@ async function db(env, path, method = "GET", body = null) {
     options.body = JSON.stringify(body);
   }
 
-  const r = await fetch(s.url + "/rest/v1/" + path, options);
+  const r = await fetch(
+    s.url + "/rest/v1/" + path,
+    options
+  );
+
   const text = await r.text();
 
   if (!r.ok) {
-    throw new Error("Database error: " + text.slice(0, 500));
+    throw new Error(
+      "Database error: " + text.slice(0, 500)
+    );
   }
 
   return text ? JSON.parse(text) : [];
 }
+
+/* =========================
+   MEMBERSHIP
+========================= */
 
 async function membership(userId, env) {
   const rows = await db(
@@ -198,28 +244,47 @@ async function membership(userId, env) {
 
   const m = rows[0];
 
-  return m.status === "active" &&
+  return (
+    m.status === "active" &&
     m.expires_at &&
-    new Date(m.expires_at).getTime() > Date.now();
+    new Date(m.expires_at).getTime() > Date.now()
+  );
 }
 
 async function requirePremium(request, env) {
   const user = await getUser(request, env);
 
+  // ADMIN: FREE PREMIUM ACCESS
+  if (isAdminUser(user, env)) {
+    return user;
+  }
+
+  // NORMAL USERS: PAID MEMBERSHIP REQUIRED
   if (!(await membership(user.id, env))) {
-    throw new Error("Premium membership required. Please activate Premium.");
+    throw new Error(
+      "Premium membership required. Please activate Premium."
+    );
   }
 
   return user;
 }
 
+/* =========================
+   PAYMENT SUBMISSION
+========================= */
+
 async function submitPayment(request, env, cors) {
   const user = await getUser(request, env);
   const body = await request.json();
 
-  const transactionId = String(body.transaction_id || "").trim();
+  const transactionId = String(
+    body.transaction_id || ""
+  ).trim();
 
-  if (transactionId.length < 6 || transactionId.length > 100) {
+  if (
+    transactionId.length < 6 ||
+    transactionId.length > 100
+  ) {
     return response({
       ok: false,
       error: "Enter a valid transaction ID."
@@ -240,12 +305,17 @@ async function submitPayment(request, env, cors) {
     }, 409, cors);
   }
 
-  const inserted = await db(env, "premium_payments", "POST", {
-    user_id: user.id,
-    amount: PREMIUM_AMOUNT,
-    transaction_id: transactionId,
-    status: "pending"
-  });
+  const inserted = await db(
+    env,
+    "premium_payments",
+    "POST",
+    {
+      user_id: user.id,
+      amount: PREMIUM_AMOUNT,
+      transaction_id: transactionId,
+      status: "pending"
+    }
+  );
 
   return response({
     ok: true,
@@ -253,6 +323,10 @@ async function submitPayment(request, env, cors) {
     payment: inserted[0] || null
   }, 200, cors);
 }
+
+/* =========================
+   MY ACCOUNT / PAYMENT HISTORY
+========================= */
 
 async function myPayments(request, env, cors) {
   const user = await getUser(request, env);
@@ -264,6 +338,24 @@ async function myPayments(request, env, cors) {
     "&order=created_at.desc",
     "GET"
   );
+
+  const admin = isAdminUser(user, env);
+
+  // Admin gets free active Premium without a database membership row.
+  if (admin) {
+    return response({
+      ok: true,
+      payments,
+      premium_active: true,
+      admin_access: true,
+      membership: {
+        status: "active",
+        started_at: new Date().toISOString(),
+        expires_at: "2099-12-31T23:59:59.999Z",
+        plan: "admin_free"
+      }
+    }, 200, cors);
+  }
 
   const active = await membership(user.id, env);
 
@@ -278,28 +370,41 @@ async function myPayments(request, env, cors) {
     ok: true,
     payments,
     premium_active: active,
+    admin_access: false,
     membership: members[0] || null
   }, 200, cors);
 }
+
+/* =========================
+   ADMIN PAYMENT APPROVAL
+========================= */
 
 async function paymentDecision(request, env, cors) {
   await requireAdmin(request, env);
 
   const body = await request.json();
+
   const paymentId = String(body.payment_id || "");
   const decision = String(body.decision || "");
 
   if (!/^[0-9a-f-]{36}$/i.test(paymentId)) {
-    return response({ ok: false, error: "Invalid payment ID." }, 400, cors);
+    return response({
+      ok: false,
+      error: "Invalid payment ID."
+    }, 400, cors);
   }
 
   if (!["approved", "rejected"].includes(decision)) {
-    return response({ ok: false, error: "Invalid decision." }, 400, cors);
+    return response({
+      ok: false,
+      error: "Invalid decision."
+    }, 400, cors);
   }
 
   const rows = await db(
     env,
-    "premium_payments?select=*&id=eq." + encodeURIComponent(paymentId),
+    "premium_payments?select=*&id=eq." +
+    encodeURIComponent(paymentId),
     "GET"
   );
 
@@ -314,25 +419,47 @@ async function paymentDecision(request, env, cors) {
 
   if (decision === "approved") {
     const now = new Date();
-    const expiry = new Date(now.getTime() + PREMIUM_DAYS * 86400000);
 
-    await db(
-      env,
-      "premium_members?on_conflict=user_id",
-      "POST",
+    const expiry = new Date(
+      now.getTime() + PREMIUM_DAYS * 86400000
+    );
+
+    const s = supabaseConfig(env);
+
+    const memberResponse = await fetch(
+      s.url + "/rest/v1/premium_members?on_conflict=user_id",
       {
-        user_id: payment.user_id,
-        plan: "30_days",
-        status: "active",
-        started_at: now.toISOString(),
-        expires_at: expiry.toISOString()
+        method: "POST",
+        headers: {
+          "apikey": s.service,
+          "Authorization": "Bearer " + s.service,
+          "Content-Type": "application/json",
+          "Prefer": "resolution=merge-duplicates,return=representation"
+        },
+        body: JSON.stringify({
+          user_id: payment.user_id,
+          plan: "30_days",
+          status: "active",
+          started_at: now.toISOString(),
+          expires_at: expiry.toISOString()
+        })
       }
     );
+
+    if (!memberResponse.ok) {
+      const errorText = await memberResponse.text();
+
+      throw new Error(
+        "Membership activation failed: " +
+        errorText.slice(0, 500)
+      );
+    }
   }
 
   await db(
     env,
-    "premium_payments?id=eq." + encodeURIComponent(paymentId),
+    "premium_payments?id=eq." +
+    encodeURIComponent(paymentId),
     "PATCH",
     {
       status: decision,
@@ -348,23 +475,32 @@ async function paymentDecision(request, env, cors) {
   }, 200, cors);
 }
 
+/* =========================
+   GITHUB API
+========================= */
+
 async function gh(path, env, options = {}) {
   const c = config(env);
 
-  const r = await fetch("https://api.github.com" + path, {
-    ...options,
-    headers: {
-      "Accept": "application/vnd.github+json",
-      "Authorization": "Bearer " + c.token,
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "HTML-TOOL-PRO",
-      ...(options.headers || {})
+  const r = await fetch(
+    "https://api.github.com" + path,
+    {
+      ...options,
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + c.token,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "HTML-TOOL-PRO",
+        ...(options.headers || {})
+      }
     }
-  });
+  );
 
   if (!r.ok) {
-    throw new Error("GitHub API " + r.status + ": " +
-      (await r.text()).slice(0, 500));
+    throw new Error(
+      "GitHub API " + r.status + ": " +
+      (await r.text()).slice(0, 500)
+    );
   }
 
   return r;
@@ -372,28 +508,40 @@ async function gh(path, env, options = {}) {
 
 function makeId() {
   const a = new Uint8Array(16);
+
   crypto.getRandomValues(a);
-  return [...a].map(x => x.toString(16).padStart(2, "0")).join("");
+
+  return [...a]
+    .map(x => x.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function base64(bytes) {
   let s = "";
+
   for (let i = 0; i < bytes.length; i += 32768) {
-    s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    s += String.fromCharCode(
+      ...bytes.subarray(i, i + 32768)
+    );
   }
+
   return btoa(s);
 }
 
 async function upload(path, file, env) {
   const c = config(env);
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const bytes = new Uint8Array(
+    await file.arrayBuffer()
+  );
 
   await gh(
     `/repos/${c.owner}/${c.repo}/contents/${path}`,
     env,
     {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json"
+      },
       body: JSON.stringify({
         message: "HTML TOOL PRO build input",
         content: base64(bytes),
@@ -403,35 +551,76 @@ async function upload(path, file, env) {
   );
 }
 
+/* =========================
+   APK BUILD
+========================= */
+
 async function build(request, env, cors, user) {
   const c = config(env);
   const form = await request.formData();
 
-  const type = String(form.get("content_type") || "");
-  const appType = String(form.get("app_type") || "normal");
-  const appName = String(form.get("app_name") || "My HTML App");
-  const packageName = String(form.get("package_name") || "com.example.myapp");
-  const version = String(form.get("version_name") || "1.0.0");
-  const websiteUrl = String(form.get("website_url") || "");
+  const type = String(
+    form.get("content_type") || ""
+  );
 
-  if (!["html", "url", "website_zip", "android_project_zip"].includes(type)) {
-    return response({ ok: false, error: "Invalid build mode" }, 400, cors);
+  const appType = String(
+    form.get("app_type") || "normal"
+  );
+
+  const appName = String(
+    form.get("app_name") || "My HTML App"
+  );
+
+  const packageName = String(
+    form.get("package_name") || "com.example.myapp"
+  );
+
+  const version = String(
+    form.get("version_name") || "1.0.0"
+  );
+
+  const websiteUrl = String(
+    form.get("website_url") || ""
+  );
+
+  if (![
+    "html",
+    "url",
+    "website_zip",
+    "android_project_zip"
+  ].includes(type)) {
+    return response({
+      ok: false,
+      error: "Invalid build mode"
+    }, 400, cors);
   }
 
   if (!["normal", "website"].includes(appType)) {
-    return response({ ok: false, error: "Invalid app type" }, 400, cors);
+    return response({
+      ok: false,
+      error: "Invalid app type"
+    }, 400, cors);
   }
 
   if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
-    return response({ ok: false, error: "Invalid package name" }, 400, cors);
+    return response({
+      ok: false,
+      error: "Invalid package name"
+    }, 400, cors);
   }
 
   if (type === "url") {
     try {
       const u = new URL(websiteUrl);
-      if (!["http:", "https:"].includes(u.protocol)) throw new Error();
+
+      if (!["http:", "https:"].includes(u.protocol)) {
+        throw new Error();
+      }
     } catch {
-      return response({ ok: false, error: "Invalid website URL" }, 400, cors);
+      return response({
+        ok: false,
+        error: "Invalid website URL"
+      }, 400, cors);
     }
   }
 
@@ -441,54 +630,92 @@ async function build(request, env, cors, user) {
 
   async function save(field, path, max) {
     const file = form.get(field);
+
     if (!(file instanceof File) || !file.size) {
       throw new Error("Please select " + field);
     }
 
-    if (file.size > max) throw new Error(field + " is too large");
+    if (file.size > max) {
+      throw new Error(field + " is too large");
+    }
 
     total += file.size;
-    if (total > MAX_TOTAL) throw new Error("Total upload limit is 25 MB");
+
+    if (total > MAX_TOTAL) {
+      throw new Error("Total upload limit is 25 MB");
+    }
 
     await upload(folder + path, file, env);
   }
 
   try {
     if (type === "html") {
-      await save("html_file", "website.html", 2 * 1024 * 1024);
+      await save(
+        "html_file",
+        "website.html",
+        2 * 1024 * 1024
+      );
     }
 
     if (type === "website_zip") {
-      await save("website_zip", "website_zip.zip", MAX_FILE);
+      await save(
+        "website_zip",
+        "website_zip.zip",
+        MAX_FILE
+      );
     }
 
     if (type === "android_project_zip") {
-      await save("android_project_zip", "android_project_zip.zip", MAX_FILE);
+      await save(
+        "android_project_zip",
+        "android_project_zip.zip",
+        MAX_FILE
+      );
     }
 
     const icon = form.get("app_icon");
+
     if (icon instanceof File && icon.size) {
-      const ext = (icon.name.split(".").pop() || "png").toLowerCase();
+      const ext = (
+        icon.name.split(".").pop() || "png"
+      ).toLowerCase();
 
       if (!["png", "jpg", "jpeg", "webp"].includes(ext)) {
-        throw new Error("Icon must be PNG, JPG, JPEG or WEBP");
+        throw new Error(
+          "Icon must be PNG, JPG, JPEG or WEBP"
+        );
       }
 
-      await save("app_icon", "icon/icon." + ext, 5 * 1024 * 1024);
+      await save(
+        "app_icon",
+        "icon/icon." + ext,
+        5 * 1024 * 1024
+      );
     }
 
     const images = form.getAll("images");
 
     for (const file of images) {
-      if (!(file instanceof File) || !file.size) continue;
+      if (!(file instanceof File) || !file.size) {
+        continue;
+      }
 
       total += file.size;
-      if (total > MAX_TOTAL) throw new Error("Total upload limit is 25 MB");
 
-      const name = file.name.split(/[\\/]/).pop()
+      if (total > MAX_TOTAL) {
+        throw new Error("Total upload limit is 25 MB");
+      }
+
+      const name = file.name
+        .split(/[\\/]/)
+        .pop()
         .replace(/[^a-zA-Z0-9._-]/g, "_");
 
-      await upload(folder + "images/" + name, file, env);
+      await upload(
+        folder + "images/" + name,
+        file,
+        env
+      );
     }
 
     await gh(
@@ -496,7 +723,9 @@ async function build(request, env, cors, user) {
       env,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json"
+        },
         body: JSON.stringify({
           ref: c.branch,
           inputs: {
@@ -506,7 +735,9 @@ async function build(request, env, cors, user) {
             package_name: packageName,
             version_name: version,
             build_id: id,
-            website_url: type === "url" ? websiteUrl : ""
+            website_url: type === "url"
+              ? websiteUrl
+              : ""
           }
         })
       }
@@ -516,13 +747,21 @@ async function build(request, env, cors, user) {
       ok: true,
       build_id: id,
       message: "Build request submitted",
-      user_id: user.id
+      user_id: user.id,
+      admin_access: isAdminUser(user, env)
     }, 200, cors);
 
   } catch (e) {
-    return response({ ok: false, error: e.message }, 500, cors);
+    return response({
+      ok: false,
+      error: e.message
+    }, 500, cors);
   }
 }
+
+/* =========================
+   BUILD STATUS
+========================= */
 
 function validId(id) {
   return /^[a-f0-9]{32}$/.test(id || "");
@@ -548,7 +787,10 @@ async function status(url, env, cors) {
   const id = url.searchParams.get("build_id");
 
   if (!validId(id)) {
-    return response({ ok: false, error: "Invalid build ID" }, 400, cors);
+    return response({
+      ok: false,
+      error: "Invalid build ID"
+    }, 400, cors);
   }
 
   const run = await findRun(id, env);
@@ -572,17 +814,28 @@ async function status(url, env, cors) {
   }, 200, cors);
 }
 
+/* =========================
+   APK DOWNLOAD
+========================= */
+
 async function download(url, env, cors) {
   const id = url.searchParams.get("build_id");
 
   if (!validId(id)) {
-    return response({ ok: false, error: "Invalid build ID" }, 400, cors);
+    return response({
+      ok: false,
+      error: "Invalid build ID"
+    }, 400, cors);
   }
 
   const c = config(env);
   const run = await findRun(id, env);
 
-  if (!run || run.status !== "completed" || run.conclusion !== "success") {
+  if (
+    !run ||
+    run.status !== "completed" ||
+    run.conclusion !== "success"
+  ) {
     return response({
       ok: false,
       error: "Build is not successful yet"
@@ -595,12 +848,17 @@ async function download(url, env, cors) {
   );
 
   const data = await ar.json();
+
   const artifact = (data.artifacts || []).find(a =>
-    a.name === "HTML-TOOL-PRO-" + id && !a.expired
+    a.name === "HTML-TOOL-PRO-" + id &&
+    !a.expired
   );
 
   if (!artifact) {
-    return response({ ok: false, error: "APK artifact not found" }, 404, cors);
+    return response({
+      ok: false,
+      error: "APK artifact not found"
+    }, 404, cors);
   }
 
   const file = await gh(
@@ -609,9 +867,13 @@ async function download(url, env, cors) {
   );
 
   const headers = new Headers(cors);
+
   headers.set("Content-Type", "application/zip");
-  headers.set("Content-Disposition",
-    `attachment; filename="HTML-TOOL-PRO-${id}.zip"`);
+
+  headers.set(
+    "Content-Disposition",
+    `attachment; filename="HTML-TOOL-PRO-${id}.zip"`
+  );
 
   return new Response(file.body, {
     status: 200,
