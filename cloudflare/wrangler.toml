@@ -9,8 +9,14 @@ binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
 [vars]
+ADMIN_EMAIL = "jaydebbarua05@gmail.com"
+APP_ORIGIN = "https://jaydebbarua05-ship-it.github.io"
+
 GH_OWNER = "jaydebbarua05-ship-it"
 GH_REPO = "HTML-TOOL-PRO"
 GH_BRANCH = "main"
 GH_WORKFLOW = "build-apk.yml"
-APP_ORIGIN = "https://jaydebbarua05-ship-it.github.io"
+
+SUPABASE_URL = "https://lnpnvwaklqxcyrwgsjcn.supabase.co
+"
+SUPABASE_ANON_KEY = "sb_publishable_nd3kjuixkX4avqWIYUFK3Q_4dQPc7dH"
