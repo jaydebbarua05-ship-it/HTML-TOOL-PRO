@@ -1,4 +1,3 @@
-
 name: HTML TOOL PRO APK Builder
 
 on:
@@ -12,6 +11,7 @@ on:
           - html
           - url
           - website_zip
+
       app_type:
         description: "App Type"
         required: true
@@ -19,30 +19,36 @@ on:
         options:
           - normal
           - website
+
       app_name:
         description: "Android App Name"
         required: true
         type: string
         default: "My HTML App"
+
       package_name:
         description: "Android Package Name"
         required: true
         type: string
         default: "com.example.htmlapp"
+
       version_name:
         description: "Version Name"
         required: true
         type: string
         default: "1.0"
+
       build_id:
         description: "Build ID"
         required: true
         type: string
+
       website_url:
         description: "Website URL (for URL build)"
         required: false
         type: string
         default: ""
+
       file_open_mode:
         description: "Open With Mode"
         required: true
@@ -93,7 +99,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-        name: Setup Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: |
@@ -271,7 +277,7 @@ jobs:
               encoding="utf-8"
           )
 
-          # Manifest: normal launch, HTML/ZIP viewing and text editing intents.
+          # Manifest.
           manifest = '''<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
@@ -337,6 +343,7 @@ jobs:
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="application/zip"/>
                       </intent-filter>
+
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -355,6 +362,7 @@ jobs:
                           <data android:mimeType="text/plain"/>
                       </intent-filter>
               """
+
           text_send = """
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
