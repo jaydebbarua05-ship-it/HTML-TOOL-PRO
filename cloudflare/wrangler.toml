@@ -17,6 +17,5 @@ GH_REPO = "HTML-TOOL-PRO"
 GH_BRANCH = "main"
 GH_WORKFLOW = "build-apk.yml"
 
-SUPABASE_URL = "https://lnpnvwaklqxcyrwgsjcn.supabase.co
-"
+SUPABASE_URL = "https://lnpnvwaklqxcyrwgsjcn.supabase.co"
 SUPABASE_ANON_KEY = "sb_publishable_nd3kjuixkX4avqWIYUFK3Q_4dQPc7dH"
