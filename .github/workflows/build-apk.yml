@@ -112,8 +112,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Android SDK setup without android-actions/setup-android.
-      # This avoids the failing sdkmanager tools command.
       - name: Setup Android SDK
         shell: bash
         run: |
@@ -135,7 +133,7 @@ jobs:
             -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found in Android SDK"
+            echo "sdkmanager not found"
             exit 1
           fi
 
@@ -143,8 +141,6 @@ jobs:
 
           echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-
-          echo "SDK Manager: $SDKMANAGER"
 
           yes | "$SDKMANAGER" --licenses || true
 
@@ -180,6 +176,7 @@ jobs:
           import shutil
           import zipfile
           from pathlib import Path
+          from xml.sax.saxutils import escape
           from PIL import Image, ImageDraw
 
           root = Path.cwd()
@@ -188,7 +185,6 @@ jobs:
           java_root = app / "src/main/java"
 
           content_type = os.environ["CONTENT_TYPE"]
-          app_type = os.environ["APP_TYPE"]
           app_name = os.environ["APP_NAME"]
           package_name = os.environ["PACKAGE_NAME"]
           version_name = os.environ["VERSION_NAME"]
@@ -228,9 +224,7 @@ jobs:
               source = source_dir / "website.html"
 
               if not source.exists():
-                  raise SystemExit(
-                      "HTML input not found: " + str(source)
-                  )
+                  raise SystemExit("HTML input not found: " + str(source))
 
               shutil.copy2(source, assets / "index.html")
 
@@ -238,9 +232,7 @@ jobs:
               source = source_dir / "website_zip.zip"
 
               if not source.exists():
-                  raise SystemExit(
-                      "Website ZIP not found: " + str(source)
-                  )
+                  raise SystemExit("Website ZIP not found: " + str(source))
 
               extracted = root / "website-extracted"
               extracted.mkdir(exist_ok=True)
@@ -281,9 +273,7 @@ jobs:
 
           elif content_type == "url":
               if not website_url.startswith(("https://", "http://")):
-                  raise SystemExit(
-                      "A valid HTTP or HTTPS website URL is required"
-                  )
+                  raise SystemExit("A valid HTTP or HTTPS URL is required")
 
               (assets / "start_url.txt").write_text(
                   website_url,
@@ -293,8 +283,19 @@ jobs:
           else:
               raise SystemExit("Unsupported content type")
 
-          # Create launcher icons.
+          # Custom uploaded launcher icon.
           icon_dir = app / "src/main/res"
+          uploaded_icon_dir = source_dir / "icon"
+
+          uploaded_icons = []
+
+          if uploaded_icon_dir.exists():
+              uploaded_icons = (
+                  list(uploaded_icon_dir.glob("*.png"))
+                  + list(uploaded_icon_dir.glob("*.jpg"))
+                  + list(uploaded_icon_dir.glob("*.jpeg"))
+                  + list(uploaded_icon_dir.glob("*.webp"))
+              )
 
           for size, folder in [
               (48, "mipmap-mdpi"),
@@ -306,27 +307,34 @@ jobs:
               target = icon_dir / folder
               target.mkdir(parents=True, exist_ok=True)
 
-              image = Image.new(
-                  "RGBA",
-                  (size, size),
-                  (20, 35, 60, 255)
-              )
+              if uploaded_icons:
+                  image = Image.open(uploaded_icons[0]).convert("RGBA")
+                  image = image.resize(
+                      (size, size),
+                      Image.Resampling.LANCZOS
+                  )
+              else:
+                  image = Image.new(
+                      "RGBA",
+                      (size, size),
+                      (20, 35, 60, 255)
+                  )
 
-              draw = ImageDraw.Draw(image)
-              margin = size // 6
+                  draw = ImageDraw.Draw(image)
+                  margin = size // 6
 
-              draw.rounded_rectangle(
-                  (margin, margin, size - margin, size - margin),
-                  radius=size // 7,
-                  fill=(37, 99, 235, 255)
-              )
+                  draw.rounded_rectangle(
+                      (margin, margin, size - margin, size - margin),
+                      radius=size // 7,
+                      fill=(37, 99, 235, 255)
+                  )
 
-              draw.text(
-                  (size // 2, size // 2),
-                  "A",
-                  fill="white",
-                  anchor="mm"
-              )
+                  draw.text(
+                      (size // 2, size // 2),
+                      "A",
+                      fill="white",
+                      anchor="mm"
+                  )
 
               image.save(target / "ic_launcher.png")
 
@@ -466,7 +474,7 @@ jobs:
               manifest
               .replace(
                   "__APP_NAME__",
-                  app_name.replace("&", "&amp;").replace('"', "&quot;")
+                  escape(app_name, {'"': '&quot;'})
               )
               .replace("__TEXT_VIEW_FILTER__", text_view)
               .replace("__TEXT_SEND_FILTER__", text_send)
@@ -484,6 +492,7 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.os.Build;
+          import android.Manifest;
           import android.content.Intent;
           import android.net.Uri;
           import android.webkit.WebView;
@@ -497,14 +506,18 @@ jobs:
           import android.app.DownloadManager;
           import android.os.Environment;
           import android.content.Context;
+          import android.content.ContentValues;
+          import android.content.pm.PackageManager;
           import android.widget.Toast;
           import android.view.View;
           import android.view.WindowManager;
-          import android.view.Window;
           import android.content.pm.ActivityInfo;
           import android.database.Cursor;
           import android.provider.OpenableColumns;
+          import android.provider.MediaStore;
+          import android.content.pm.PackageManager;
           import java.io.InputStream;
+          import java.io.OutputStream;
           import java.io.ByteArrayOutputStream;
           import java.io.File;
           import java.io.FileOutputStream;
@@ -521,8 +534,14 @@ jobs:
               private String pendingText = null;
               private String pendingName = null;
 
+              private byte[] pendingSaveBytes;
+              private String pendingSaveName;
+              private String pendingSaveType;
+              private String pendingSaveFolder;
+
               private static final String FILE_OPEN_MODE = "__FILE_OPEN_MODE__";
               private static final int FILE_REQUEST = 1001;
+              private static final int STORAGE_REQUEST = 2002;
               private static final int MAX_FILE_SIZE = 20 * 1024 * 1024;
 
               @Override
@@ -624,6 +643,29 @@ jobs:
                           long contentLength
                       ) {
                           try {
+                              String fileName = URLUtil.guessFileName(
+                                  url,
+                                  contentDisposition,
+                                  mimeType
+                              );
+
+                              if (fileName == null || fileName.trim().isEmpty()) {
+                                  fileName = "download";
+                              }
+
+                              String folder = getFolderForFile(fileName);
+
+                              File publicFolder = new File(
+                                  Environment.getExternalStoragePublicDirectory(
+                                      Environment.DIRECTORY_DOWNLOADS
+                                  ),
+                                  "HTML TOOL PRO/" + folder
+                              );
+
+                              if (!publicFolder.exists()) {
+                                  publicFolder.mkdirs();
+                              }
+
                               DownloadManager.Request request =
                                   new DownloadManager.Request(Uri.parse(url));
 
@@ -631,19 +673,11 @@ jobs:
                                   DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                               );
 
-                              String fileName = URLUtil.guessFileName(
-                                  url,
-                                  contentDisposition,
-                                  mimeType
-                              );
-
-                              if (fileName != null) {
-                                  request.setTitle(fileName);
-                              }
+                              request.setTitle(fileName);
 
                               request.setDestinationInExternalPublicDir(
                                   Environment.DIRECTORY_DOWNLOADS,
-                                  fileName == null ? "download" : fileName
+                                  "HTML TOOL PRO/" + folder + "/" + fileName
                               );
 
                               DownloadManager manager =
@@ -662,7 +696,7 @@ jobs:
                           } catch (Exception e) {
                               Toast.makeText(
                                   MainActivity.this,
-                                  "Download failed",
+                                  "Download failed: " + e.getMessage(),
                                   Toast.LENGTH_LONG
                               ).show();
                           }
@@ -674,29 +708,40 @@ jobs:
                   }
               }
 
+              private String getFolderForFile(String name) {
+                  String lower = name == null ? "" : name.toLowerCase();
+
+                  if (lower.endsWith(".txt")) return "TXT Files";
+                  if (lower.endsWith(".apk")) return "APK Files";
+                  if (
+                      lower.endsWith(".html")
+                      || lower.endsWith(".htm")
+                  ) return "HTML Files";
+
+                  return "Converted Files";
+              }
+
               private void loadStartPage() {
                   File start = new File(getFilesDir(), "start_url.txt");
 
                   try {
                       if (start.exists()) {
-                          InputStream startInput =
+                          InputStream input =
                               new java.io.FileInputStream(start);
 
-                          ByteArrayOutputStream startOutput =
+                          ByteArrayOutputStream output =
                               new ByteArrayOutputStream();
 
-                          byte[] startBuffer = new byte[4096];
-                          int startCount;
+                          byte[] buffer = new byte[4096];
+                          int count;
 
-                          while (
-                              (startCount = startInput.read(startBuffer)) != -1
-                          ) {
-                              startOutput.write(startBuffer, 0, startCount);
+                          while ((count = input.read(buffer)) != -1) {
+                              output.write(buffer, 0, count);
                           }
 
-                          startInput.close();
+                          input.close();
 
-                          String url = startOutput.toString("UTF-8").trim();
+                          String url = output.toString("UTF-8").trim();
 
                           if (
                               url.startsWith("https://")
@@ -716,10 +761,10 @@ jobs:
                           new ByteArrayOutputStream();
 
                       byte[] buffer = new byte[8192];
-                      int n;
+                      int count;
 
-                      while ((n = input.read(buffer)) > 0) {
-                          output.write(buffer, 0, n);
+                      while ((count = input.read(buffer)) > 0) {
+                          output.write(buffer, 0, count);
                       }
 
                       input.close();
@@ -744,25 +789,38 @@ jobs:
                       "(function(){"
                     + "if(window.__androidDownloadReady)return;"
                     + "window.__androidDownloadReady=true;"
-                    + "function send(data,name,type){"
-                    + "AndroidDownload.saveBase64(data,name,type);"
+                    + "function send(data,name,type,folder){"
+                    + "AndroidDownload.saveBase64(data,name,type,folder);"
                     + "}"
                     + "document.addEventListener('click',function(e){"
                     + "var a=e.target.closest&&e.target.closest('a[download]');"
                     + "if(!a)return;"
                     + "var href=a.href||'';"
+                    + "var name=a.download||'download';"
+                    + "var folder=a.getAttribute('data-download-folder')||'HTML Files';"
                     + "if(href.startsWith('data:')){"
                     + "e.preventDefault();"
                     + "var p=href.split(',');"
                     + "var head=p[0];"
                     + "var data=p.slice(1).join(',');"
-                    + "if(head.includes(';base64'))"
-                    + "send(data,a.download||'download',head);"
-                    + "else send("
-                    + "btoa(unescape(encodeURIComponent(decodeURIComponent(data)))),"
-                    + "a.download||'download',head);"
+                    + "if(head.includes(';base64')){"
+                    + "send(data,name,head,folder);"
+                    + "}else{"
+                    + "send(btoa(unescape(encodeURIComponent(decodeURIComponent(data)))),name,head,folder);"
                     + "}"
-                    + "});"
+                    + "}else if(href.startsWith('blob:')){"
+                    + "e.preventDefault();"
+                    + "fetch(href).then(function(r){return r.blob();})"
+                    + ".then(function(blob){"
+                    + "var reader=new FileReader();"
+                    + "reader.onload=function(){"
+                    + "var result=String(reader.result||'');"
+                    + "send(result.split(',')[1]||'',name,blob.type||'application/octet-stream',folder);"
+                    + "};"
+                    + "reader.readAsDataURL(blob);"
+                    + "}).catch(function(){alert('Download failed');});"
+                    + "}"
+                    + "},true);"
                     + "})();";
 
                   web.evaluateJavascript(script, null);
@@ -892,10 +950,7 @@ jobs:
                       if (cursor != null) cursor.close();
                   }
 
-                  if (
-                      result == null
-                      || result.trim().isEmpty()
-                  ) {
+                  if (result == null || result.trim().isEmpty()) {
                       result = "opened-file";
                   }
 
@@ -1048,9 +1103,7 @@ jobs:
                       deleteFolder(root);
 
                       if (!root.exists() && !root.mkdirs()) {
-                          throw new IOException(
-                              "Cannot create import folder"
-                          );
+                          throw new IOException("Cannot create import folder");
                       }
 
                       InputStream raw =
@@ -1074,9 +1127,7 @@ jobs:
                               entries++;
 
                               if (entries > 2000) {
-                                  throw new IOException(
-                                      "ZIP has too many files"
-                                  );
+                                  throw new IOException("ZIP has too many files");
                               }
 
                               File out = new File(root, entry.getName());
@@ -1088,18 +1139,13 @@ jobs:
                               String outPath = out.getCanonicalPath();
 
                               if (!outPath.startsWith(rootPath)) {
-                                  throw new IOException(
-                                      "Unsafe ZIP path"
-                                  );
+                                  throw new IOException("Unsafe ZIP path");
                               }
 
                               if (entry.isDirectory()) {
                                   if (!out.exists() && !out.mkdirs()) {
-                                      throw new IOException(
-                                          "Cannot create ZIP folder"
-                                      );
+                                      throw new IOException("Cannot create ZIP folder");
                                   }
-
                               } else {
                                   File parent = out.getParentFile();
 
@@ -1108,9 +1154,7 @@ jobs:
                                       && !parent.exists()
                                       && !parent.mkdirs()
                                   ) {
-                                      throw new IOException(
-                                          "Cannot create ZIP folder"
-                                      );
+                                      throw new IOException("Cannot create ZIP folder");
                                   }
 
                                   FileOutputStream fileOut =
@@ -1119,9 +1163,7 @@ jobs:
                                   try {
                                       int count;
 
-                                      while (
-                                          (count = zip.read(buffer)) != -1
-                                      ) {
+                                      while ((count = zip.read(buffer)) != -1) {
                                           total += count;
 
                                           if (total > MAX_FILE_SIZE) {
@@ -1137,12 +1179,8 @@ jobs:
                                   }
 
                                   if (
-                                      entry.getName().equalsIgnoreCase(
-                                          "index.html"
-                                      )
-                                      || entry.getName()
-                                          .toLowerCase()
-                                          .endsWith("/index.html")
+                                      entry.getName().equalsIgnoreCase("index.html")
+                                      || entry.getName().toLowerCase().endsWith("/index.html")
                                   ) {
                                       if (indexFile == null) {
                                           indexFile = out;
@@ -1152,18 +1190,12 @@ jobs:
 
                               zip.closeEntry();
                           }
-
                       } finally {
                           zip.close();
                       }
 
-                      if (
-                          indexFile == null
-                          || !indexFile.exists()
-                      ) {
-                          throw new IOException(
-                              "ZIP must contain index.html"
-                          );
+                      if (indexFile == null || !indexFile.exists()) {
+                          throw new IOException("ZIP must contain index.html");
                       }
 
                       web.loadUrl(Uri.fromFile(indexFile).toString());
@@ -1193,6 +1225,174 @@ jobs:
                   }
 
                   file.delete();
+              }
+
+              private void savePublicFile(
+                  byte[] bytes,
+                  String name,
+                  String type,
+                  String folder
+              ) throws Exception {
+
+                  String mime = type == null || type.trim().isEmpty()
+                      ? "application/octet-stream"
+                      : type;
+
+                  if (mime.startsWith("data:")) {
+                      mime = mime.substring(5).split(";")[0];
+                  }
+
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      ContentValues values = new ContentValues();
+
+                      values.put(
+                          MediaStore.MediaColumns.DISPLAY_NAME,
+                          name
+                      );
+
+                      values.put(
+                          MediaStore.MediaColumns.MIME_TYPE,
+                          mime
+                      );
+
+                      values.put(
+                          MediaStore.MediaColumns.RELATIVE_PATH,
+                          Environment.DIRECTORY_DOWNLOADS
+                              + "/HTML TOOL PRO/" + folder
+                      );
+
+                      values.put(
+                          MediaStore.MediaColumns.IS_PENDING,
+                          1
+                      );
+
+                      Uri uri = getContentResolver().insert(
+                          MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                          values
+                      );
+
+                      if (uri == null) {
+                          throw new IOException("Cannot create download file");
+                      }
+
+                      OutputStream output =
+                          getContentResolver().openOutputStream(uri);
+
+                      if (output == null) {
+                          throw new IOException("Cannot open download file");
+                      }
+
+                      try {
+                          output.write(bytes);
+                          output.flush();
+                      } finally {
+                          output.close();
+                      }
+
+                      ContentValues complete = new ContentValues();
+                      complete.put(
+                          MediaStore.MediaColumns.IS_PENDING,
+                          0
+                      );
+
+                      getContentResolver().update(
+                          uri,
+                          complete,
+                          null,
+                          null
+                      );
+
+                  } else {
+                      File downloads =
+                          Environment.getExternalStoragePublicDirectory(
+                              Environment.DIRECTORY_DOWNLOADS
+                          );
+
+                      File directory = new File(
+                          downloads,
+                          "HTML TOOL PRO/" + folder
+                      );
+
+                      if (!directory.exists() && !directory.mkdirs()) {
+                          throw new IOException("Cannot create download folder");
+                      }
+
+                      File file = new File(directory, name);
+
+                      FileOutputStream output =
+                          new FileOutputStream(file);
+
+                      try {
+                          output.write(bytes);
+                          output.flush();
+                      } finally {
+                          output.close();
+                      }
+                  }
+              }
+
+              private void saveBytes(
+                  byte[] bytes,
+                  String name,
+                  String type,
+                  String folder
+              ) {
+                  try {
+                      savePublicFile(bytes, name, type, folder);
+
+                      Toast.makeText(
+                          MainActivity.this,
+                          "Saved in Download/HTML TOOL PRO/" + folder,
+                          Toast.LENGTH_LONG
+                      ).show();
+
+                  } catch (Exception e) {
+                      Toast.makeText(
+                          MainActivity.this,
+                          "Save failed: " + e.getMessage(),
+                          Toast.LENGTH_LONG
+                      ).show();
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(
+                  int requestCode,
+                  String[] permissions,
+                  int[] grantResults
+              ) {
+                  super.onRequestPermissionsResult(
+                      requestCode,
+                      permissions,
+                      grantResults
+                  );
+
+                  if (requestCode == STORAGE_REQUEST) {
+                      if (
+                          grantResults.length > 0
+                          && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                      ) {
+                          if (pendingSaveBytes != null) {
+                              saveBytes(
+                                  pendingSaveBytes,
+                                  pendingSaveName,
+                                  pendingSaveType,
+                                  pendingSaveFolder
+                              );
+                          }
+                      } else {
+                          Toast.makeText(
+                              this,
+                              "Storage permission denied",
+                              Toast.LENGTH_LONG
+                          ).show();
+                      }
+
+                      pendingSaveBytes = null;
+                      pendingSaveName = null;
+                      pendingSaveType = null;
+                      pendingSaveFolder = null;
+                  }
               }
 
               @Override
@@ -1250,7 +1450,8 @@ jobs:
                   public void saveBase64(
                       String data,
                       String name,
-                      String type
+                      String type,
+                      String folderName
                   ) {
                       runOnUiThread(() -> {
                           try {
@@ -1260,18 +1461,6 @@ jobs:
                                       android.util.Base64.DEFAULT
                                   );
 
-                              File folder = getExternalFilesDir(
-                                  Environment.DIRECTORY_DOWNLOADS
-                              );
-
-                              if (folder == null) {
-                                  folder = getFilesDir();
-                              }
-
-                              if (!folder.exists()) {
-                                  folder.mkdirs();
-                              }
-
                               String safeName = name == null
                                   ? "download"
                                   : name.replaceAll(
@@ -1279,24 +1468,48 @@ jobs:
                                       "_"
                                   );
 
-                              File file = new File(folder, safeName);
+                              String safeFolder = "HTML Files";
 
-                              FileOutputStream output =
-                                  new FileOutputStream(file);
+                              if (
+                                  "TXT Files".equals(folderName)
+                                  || "Converted Files".equals(folderName)
+                                  || "APK Files".equals(folderName)
+                              ) {
+                                  safeFolder = folderName;
+                              }
 
-                              output.write(bytes);
-                              output.close();
+                              if (
+                                  Build.VERSION.SDK_INT < 29
+                                  && checkSelfPermission(
+                                      Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                  ) != PackageManager.PERMISSION_GRANTED
+                              ) {
+                                  pendingSaveBytes = bytes;
+                                  pendingSaveName = safeName;
+                                  pendingSaveType = type;
+                                  pendingSaveFolder = safeFolder;
 
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Saved: " + file.getName(),
-                                  Toast.LENGTH_LONG
-                              ).show();
+                                  requestPermissions(
+                                      new String[]{
+                                          Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                      },
+                                      STORAGE_REQUEST
+                                  );
+
+                                  return;
+                              }
+
+                              saveBytes(
+                                  bytes,
+                                  safeName,
+                                  type,
+                                  safeFolder
+                              );
 
                           } catch (Exception e) {
                               Toast.makeText(
                                   MainActivity.this,
-                                  "Save failed",
+                                  "Save failed: " + e.getMessage(),
                                   Toast.LENGTH_LONG
                               ).show();
                           }
@@ -1320,6 +1533,7 @@ jobs:
           print("App:", app_name)
           print("Package:", package_name)
           print("File Open Mode:", file_open_mode)
+          print("Custom icon:", bool(uploaded_icons))
           PY
 
       - name: Build APK
