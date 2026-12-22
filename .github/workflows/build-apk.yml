@@ -332,30 +332,31 @@ jobs:
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="application/zip"/>
                       </intent-filter>
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/x-zip-compressed"/>
+                      </intent-filter>
 
                   </activity>
               </application>
           </manifest>
           '''
 
-          if file_open_mode == "editor":
-              text_view = '''
+          text_view = """
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="text/plain"/>
                       </intent-filter>
-              '''
-              text_send = '''
+              """
+          text_send = """
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="text/plain"/>
                       </intent-filter>
-              '''
-          else:
-              text_view = ""
-              text_send = ""
+              """
 
           manifest = (
               manifest
@@ -398,6 +399,8 @@ jobs:
           import java.io.FileOutputStream;
           import java.io.IOException;
           import java.nio.charset.StandardCharsets;
+          import java.util.zip.ZipEntry;
+          import java.util.zip.ZipInputStream;
           import org.json.JSONObject;
 
           public class MainActivity extends Activity {
@@ -642,6 +645,11 @@ jobs:
                       return true;
                   }
 
+                  if (text) {
+                      openTextInViewer(uri, name);
+                      return true;
+                  }
+
                   Toast.makeText(this,
                       "This file type is not supported",
                       Toast.LENGTH_LONG).show();
@@ -703,6 +711,28 @@ jobs:
                   }
               }
 
+              private void openTextInViewer(Uri uri, String name) {
+                  try {
+                      byte[] bytes = readUri(uri);
+                      String content = new String(bytes, StandardCharsets.UTF_8);
+                      String safe = content
+                          .replace("&", "&amp;")
+                          .replace("<", "&lt;")
+                          .replace(">", "&gt;")
+                          .replace("'", "&#39;");
+                      String page = "<!doctype html><html><head><meta charset='utf-8'>"
+                          + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                          + "<title>" + name.replace("&", "&amp;").replace("<", "&lt;") + "</title>"
+                          + "<style>body{font-family:monospace;padding:16px;white-space:pre-wrap;"
+                          + "overflow-wrap:anywhere;background:#101827;color:#f8fafc}</style>"
+                          + "</head><body>" + safe + "</body></html>";
+                      web.loadDataWithBaseURL(null, page, "text/html", "UTF-8", null);
+                  } catch (Exception e) {
+                      Toast.makeText(this, "Could not open text file",
+                          Toast.LENGTH_LONG).show();
+                  }
+              }
+
               private void openHtmlFile(Uri uri, String name) {
                   try {
                       byte[] bytes = readUri(uri);
@@ -723,9 +753,92 @@ jobs:
               }
 
               private void extractAndOpenZip(Uri uri) {
-                  Toast.makeText(this,
-                      "ZIP import requires a website ZIP with index.html",
-                      Toast.LENGTH_LONG).show();
+                  File root = new File(getFilesDir(), "imported-website");
+                  try {
+                      deleteFolder(root);
+                      if (!root.exists() && !root.mkdirs()) {
+                          throw new IOException("Cannot create import folder");
+                      }
+
+                      InputStream raw = getContentResolver().openInputStream(uri);
+                      if (raw == null) throw new IOException("Cannot read ZIP file");
+
+                      ZipInputStream zip = new ZipInputStream(raw);
+                      byte[] buffer = new byte[8192];
+                      long total = 0;
+                      int entries = 0;
+                      File indexFile = null;
+
+                      try {
+                          ZipEntry entry;
+                          while ((entry = zip.getNextEntry()) != null) {
+                              entries++;
+                              if (entries > 2000) throw new IOException("ZIP has too many files");
+
+                              File out = new File(root, entry.getName());
+                              String rootPath = root.getCanonicalPath() + File.separator;
+                              String outPath = out.getCanonicalPath();
+                              if (!outPath.startsWith(rootPath)) {
+                                  throw new IOException("Unsafe ZIP path");
+                              }
+
+                              if (entry.isDirectory()) {
+                                  if (!out.exists() && !out.mkdirs()) {
+                                      throw new IOException("Cannot create ZIP folder");
+                                  }
+                              } else {
+                                  File parent = out.getParentFile();
+                                  if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                                      throw new IOException("Cannot create ZIP folder");
+                                  }
+
+                                  FileOutputStream fileOut = new FileOutputStream(out);
+                                  try {
+                                      int count;
+                                      while ((count = zip.read(buffer)) != -1) {
+                                          total += count;
+                                          if (total > MAX_FILE_SIZE) {
+                                              throw new IOException("ZIP content exceeds 20 MB");
+                                          }
+                                          fileOut.write(buffer, 0, count);
+                                      }
+                                  } finally {
+                                      fileOut.close();
+                                  }
+
+                                  if (entry.getName().equalsIgnoreCase("index.html")
+                                      || entry.getName().toLowerCase().endsWith("/index.html")) {
+                                      if (indexFile == null) indexFile = out;
+                                  }
+                              }
+                              zip.closeEntry();
+                          }
+                      } finally {
+                          zip.close();
+                      }
+
+                      if (indexFile == null || !indexFile.exists()) {
+                          throw new IOException("ZIP must contain index.html");
+                      }
+
+                      web.loadUrl(Uri.fromFile(indexFile).toString());
+                  } catch (Exception e) {
+                      deleteFolder(root);
+                      Toast.makeText(this,
+                          "Could not open ZIP: " + e.getMessage(),
+                          Toast.LENGTH_LONG).show();
+                  }
+              }
+
+              private void deleteFolder(File file) {
+                  if (file == null || !file.exists()) return;
+                  if (file.isDirectory()) {
+                      File[] children = file.listFiles();
+                      if (children != null) {
+                          for (File child : children) deleteFolder(child);
+                      }
+                  }
+                  file.delete();
               }
 
               @Override
