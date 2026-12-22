@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,6 +40,7 @@ a{color:#66caff}
 .password-wrap{display:flex;gap:6px;align-items:center}
 .password-wrap input{flex:1;min-width:0}
 .password-wrap button{flex:0 0 52px;padding:12px;margin:6px 0 12px}
+#notepadEditor{min-height:350px;font-family:monospace;line-height:1.6}
 </style>
 </head>
 
@@ -48,15 +48,13 @@ a{color:#66caff}
 
 <header>
 <h1>HTML TOOL PRO</h1>
-<p>HTML Editor • Converter • Premium APK Builder</p>
+<p>HTML Editor • Notepad • Converter • Premium APK Builder</p>
 </header>
 
 <main>
 
-<!-- LOGIN -->
 <section class="card" id="authCard">
 <h2>Account Login / Sign Up</h2>
-
 <input id="email" type="email" placeholder="Email address" autocomplete="email">
 
 <div class="password-wrap">
@@ -74,7 +72,6 @@ a{color:#66caff}
 <div id="authMsg" class="status">Please login or create an account.</div>
 </section>
 
-<!-- ACCOUNT -->
 <section class="card hidden" id="accountCard">
 <h2>My Account</h2>
 <div id="userEmail"></div>
@@ -85,26 +82,20 @@ a{color:#66caff}
 </div>
 </section>
 
-<!-- PREMIUM -->
 <section class="card hidden" id="premiumCard">
 <h2>Get Premium</h2>
 <p>Premium Plan: <b>₹99 / 30 Days</b></p>
 <div id="paymentInfo" class="status">Loading payment details...</div>
-
 <button type="button" onclick="openUPI()">Pay with UPI App</button>
 <hr>
-
 <label>UPI Transaction ID</label>
 <input id="transactionId" placeholder="Enter payment transaction ID">
-
 <button type="button" onclick="submitPayment()">Submit Payment for Approval</button>
 <div id="paymentMsg" class="status">Payment approval is manual.</div>
-
 <h3>My Payment History</h3>
 <div id="myPayments" class="status">No payment history loaded.</div>
 </section>
 
-<!-- ADMIN -->
 <section class="card hidden" id="adminCard">
 <h2>Admin Payment Approval</h2>
 <p class="muted">Only the Admin account authorized by the Worker can approve payments.</p>
@@ -112,14 +103,13 @@ a{color:#66caff}
 <div id="adminPayments" class="status">No payments loaded.</div>
 </section>
 
-<!-- TABS -->
 <div class="tabs">
 <button type="button" onclick="showTab('editor')">HTML Editor</button>
+<button type="button" onclick="showTab('notepad')">Notepad</button>
 <button type="button" onclick="showTab('converter')">Text Converter</button>
 <button type="button" onclick="showTab('builder')">APK Builder</button>
 </div>
 
-<!-- EDITOR -->
 <section class="card" id="editorTab">
 <h2>HTML Editor</h2>
 
@@ -146,19 +136,38 @@ a{color:#66caff}
 <iframe id="previewFrame" title="HTML Preview"></iframe>
 </section>
 
-<!-- CONVERTER -->
+<!-- NOTEPAD -->
+<section class="card hidden" id="notepadTab">
+<h2>LT Notepad</h2>
+
+<label>File Name</label>
+<input id="notepadFileName" value="My Notes.txt" maxlength="100">
+
+<label>Write your text</label>
+<textarea id="notepadEditor" placeholder="Start writing your notes here..."></textarea>
+
+<input id="notepadFileInput" type="file" accept=".txt,text/plain" class="hidden" onchange="openTXTFile(event)">
+
+<div class="row">
+<button type="button" onclick="newTXT()">New</button>
+<button type="button" class="secondary" onclick="chooseTXT()">Open TXT</button>
+<button type="button" onclick="saveTXT()">Save TXT</button>
+<button type="button" class="secondary" onclick="downloadTXT()">Download TXT</button>
+</div>
+
+<div id="notepadStatus" class="status">Ready. Your notes are not uploaded to the server.</div>
+<p class="muted">Save TXT downloads your document. Download folder support inside the generated Android APK also requires the Android Workflow update.</p>
+</section>
+
 <section class="card hidden" id="converterTab">
 <h2>Text to HTML Converter</h2>
-
 <textarea id="plainText" placeholder="Write your text here..."></textarea>
 <button type="button" onclick="convertText()">Convert to HTML</button>
-
 <textarea id="convertedHTML" placeholder="Converted HTML appears here..."></textarea>
 <button type="button" class="secondary" onclick="copyConverted()">Copy HTML</button>
 <button type="button" class="secondary" onclick="downloadConverted()">Download HTML</button>
 </section>
 
-<!-- BUILDER -->
 <section class="card hidden" id="builderTab">
 <h2>Premium APK Builder</h2>
 
@@ -206,11 +215,10 @@ a{color:#66caff}
 <input id="versionName" value="1.0">
 
 <label>App Icon (optional)</label>
-<input id="appIcon" type="file" accept="image/png,image/jpeg">
+<input id="appIcon" type="file" accept="image/png,image/jpeg,image/webp">
 
 <button type="button" onclick="startBuild()">Build APK</button>
 <div id="buildStatus" class="status">Ready to build.</div>
-
 </div>
 </section>
 
@@ -240,7 +248,6 @@ let paymentConfig = {
 
 const $ = id => document.getElementById(id);
 
-/* STATUS */
 function message(id, text, good = false) {
   const el = $(id);
   if (!el) return;
@@ -265,7 +272,6 @@ function checkSupabase() {
   return supabaseClient;
 }
 
-/* PASSWORD */
 function togglePassword() {
   const field = $("password");
   const button = $("passwordToggle");
@@ -281,7 +287,6 @@ function togglePassword() {
   }
 }
 
-/* ESCAPE HTML */
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, c => ({
     "&": "&amp;",
@@ -292,18 +297,14 @@ function escapeHTML(value) {
   }[c]));
 }
 
-/* SESSION */
 async function getSession() {
   const client = checkSupabase();
   const {data, error} = await client.auth.getSession();
-
   if (error) throw error;
-
   currentSession = data.session;
   return currentSession;
 }
 
-/* API */
 async function api(path, options = {}) {
   const session = await getSession();
   const headers = new Headers(options.headers || {});
@@ -329,22 +330,16 @@ async function api(path, options = {}) {
 
   if (type.includes("application/json")) {
     const data = await response.json();
-
     if (!response.ok || data.ok === false) {
       throw new Error(data.message || data.error || "Request failed");
     }
-
     return data;
   }
 
-  if (!response.ok) {
-    throw new Error(await response.text());
-  }
-
+  if (!response.ok) throw new Error(await response.text());
   return response;
 }
 
-/* SIGN UP */
 async function signUp() {
   try {
     const email = $("email").value.trim();
@@ -355,12 +350,7 @@ async function signUp() {
     }
 
     const client = checkSupabase();
-
-    const {data, error} = await client.auth.signUp({
-      email,
-      password
-    });
-
+    const {data, error} = await client.auth.signUp({email, password});
     if (error) throw error;
 
     if (data.session) {
@@ -375,16 +365,13 @@ async function signUp() {
   }
 }
 
-/* LOGIN */
 async function signIn() {
   try {
     const client = checkSupabase();
-
     const {data, error} = await client.auth.signInWithPassword({
       email: $("email").value.trim(),
       password: $("password").value
     });
-
     if (error) throw error;
 
     currentSession = data.session;
@@ -395,15 +382,12 @@ async function signIn() {
   }
 }
 
-/* FORGOT PASSWORD */
 async function resetPassword() {
   try {
     const email = $("email").value.trim();
-
     if (!email) throw new Error("Enter your email address first.");
 
     const client = checkSupabase();
-
     const {error} = await client.auth.resetPasswordForEmail(email);
     if (error) throw error;
 
@@ -413,12 +397,10 @@ async function resetPassword() {
   }
 }
 
-/* LOGOUT */
 async function signOut() {
   try {
     const client = checkSupabase();
     const {error} = await client.auth.signOut();
-
     if (error) throw error;
 
     currentSession = null;
@@ -429,11 +411,9 @@ async function signOut() {
   }
 }
 
-/* UPDATE UI */
 async function updateUI() {
   try {
     await getSession();
-
     const logged = !!currentSession;
 
     $("authCard").classList.toggle("hidden", logged);
@@ -441,9 +421,7 @@ async function updateUI() {
     $("premiumCard").classList.toggle("hidden", !logged);
     $("adminCard").classList.toggle("hidden", !logged);
 
-    $("userEmail").textContent = logged
-      ? currentSession.user.email
-      : "";
+    $("userEmail").textContent = logged ? currentSession.user.email : "";
 
     if (logged) {
       await loadPaymentConfig();
@@ -458,11 +436,9 @@ async function updateUI() {
   }
 }
 
-/* PAYMENT CONFIG */
 async function loadPaymentConfig() {
   try {
     const data = await api("/api/config");
-
     paymentConfig = {
       upi_id: data.upi_id || data.UPI_ID || paymentConfig.upi_id,
       amount: Number(data.amount || data.premium_amount || 99),
@@ -478,7 +454,6 @@ async function loadPaymentConfig() {
     "\nPremium Duration: " + paymentConfig.days + " days";
 }
 
-/* UPI */
 function openUPI() {
   const url =
     "upi://pay?pa=" + encodeURIComponent(paymentConfig.upi_id) +
@@ -489,11 +464,9 @@ function openUPI() {
   location.href = url;
 }
 
-/* SUBMIT PAYMENT */
 async function submitPayment() {
   try {
     const transaction_id = $("transactionId").value.trim();
-
     if (transaction_id.length < 6) {
       throw new Error("Please enter a valid transaction ID.");
     }
@@ -511,7 +484,6 @@ async function submitPayment() {
   }
 }
 
-/* REFRESH ACCOUNT */
 async function refreshAccount() {
   try {
     const data = await api("/api/payment/my");
@@ -522,12 +494,10 @@ async function refreshAccount() {
       : "Premium not active. Submit payment details for admin verification.";
 
     $("premiumStatus").className = "status " + (active ? "good" : "");
-
     $("builderFields").classList.toggle("hidden", !active);
     $("builderLock").classList.toggle("hidden", active);
 
     const payments = data.payments || [];
-
     $("myPayments").innerHTML = payments.length
       ? payments.map(p =>
           "<div class='status'>Transaction: " +
@@ -537,18 +507,15 @@ async function refreshAccount() {
           "</div>"
         ).join("")
       : "No payment history found.";
-
   } catch (e) {
     message("premiumStatus", "Could not load membership: " + e.message);
   }
 }
 
-/* ADMIN PAYMENTS */
 async function loadAdminPayments() {
   try {
     const data = await api("/api/admin/payments");
     const payments = data.payments || [];
-
     $("adminPayments").innerHTML = "";
 
     if (!payments.length) {
@@ -578,13 +545,11 @@ async function loadAdminPayments() {
       div.append(details, approve, reject);
       $("adminPayments").append(div);
     });
-
   } catch (e) {
     message("adminPayments", e.message);
   }
 }
 
-/* ADMIN DECISION */
 async function decidePayment(payment_id, decision) {
   if (!confirm("Are you sure you want to " + decision + " this payment?")) return;
 
@@ -593,7 +558,6 @@ async function decidePayment(payment_id, decision) {
       method: "POST",
       body: JSON.stringify({payment_id, decision})
     });
-
     await loadAdminPayments();
     await refreshAccount();
   } catch (e) {
@@ -603,22 +567,20 @@ async function decidePayment(payment_id, decision) {
 
 /* TABS */
 function showTab(tab) {
-  ["editor", "converter", "builder"].forEach(name => {
+  ["editor", "notepad", "converter", "builder"].forEach(name => {
     $(name + "Tab").classList.toggle("hidden", name !== tab);
   });
 }
 
-/* HTML EDITOR */
-function previewHTML() {
-  $("previewFrame").srcdoc = $("htmlEditor").value;
-}
-
-function downloadBlob(blob, name) {
+/* DOWNLOAD */
+function downloadBlob(blob, name, folder) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
 
   a.href = url;
   a.download = name;
+  a.setAttribute("data-download-folder", folder || "Other Files");
+
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -626,10 +588,16 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/* HTML EDITOR */
+function previewHTML() {
+  $("previewFrame").srcdoc = $("htmlEditor").value;
+}
+
 function downloadHTML() {
   downloadBlob(
     new Blob([$("htmlEditor").value], {type: "text/html"}),
-    "index.html"
+    "index.html",
+    "HTML Files"
   );
 }
 
@@ -638,6 +606,77 @@ function clearEditor() {
     $("htmlEditor").value = "";
     previewHTML();
   }
+}
+
+/* NOTEPAD */
+function safeTXTName(name) {
+  let clean = String(name || "My Notes").trim();
+  clean = clean.replace(/[\\/:*?"<>|]/g, "_");
+  if (!clean) clean = "My Notes";
+  if (!clean.toLowerCase().endsWith(".txt")) clean += ".txt";
+  return clean;
+}
+
+function newTXT() {
+  if ($("notepadEditor").value.trim() &&
+      !confirm("Create a new document? Unsaved text will be cleared.")) {
+    return;
+  }
+
+  $("notepadEditor").value = "";
+  $("notepadFileName").value = "My Notes.txt";
+  message("notepadStatus", "New document created.", true);
+}
+
+function chooseTXT() {
+  $("notepadFileInput").click();
+}
+
+function openTXTFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    $("notepadEditor").value = String(reader.result || "");
+    $("notepadFileName").value = safeTXTName(file.name);
+    message("notepadStatus", "Opened: " + file.name, true);
+    event.target.value = "";
+  };
+
+  reader.onerror = () => {
+    message("notepadStatus", "Could not open this TXT file.");
+    event.target.value = "";
+  };
+
+  reader.readAsText(file);
+}
+
+function downloadTXT() {
+  const name = safeTXTName($("notepadFileName").value);
+
+  downloadBlob(
+    new Blob([$("notepadEditor").value], {
+      type: "text/plain;charset=utf-8"
+    }),
+    name,
+    "TXT Files"
+  );
+
+  message("notepadStatus", "TXT download requested: " + name, true);
+}
+
+function saveTXT() {
+  downloadTXT();
+}
+
+/* Android Open With support */
+function loadTextFromAndroid(text, name) {
+  $("notepadEditor").value = String(text || "");
+  $("notepadFileName").value = safeTXTName(name || "Opened Notes.txt");
+  showTab("notepad");
+  message("notepadStatus", "TXT opened from Android.", true);
 }
 
 /* TEXT CONVERTER */
@@ -670,14 +709,14 @@ async function copyConverted() {
 function downloadConverted() {
   downloadBlob(
     new Blob([$("convertedHTML").value], {type: "text/html"}),
-    "converted.html"
+    "converted.html",
+    "HTML Files"
   );
 }
 
 /* BUILDER INPUTS */
 function updateBuildInputs() {
   const type = $("contentType").value;
-
   $("htmlInput").classList.toggle("hidden", type !== "html");
   $("zipInput").classList.toggle("hidden", type !== "website_zip");
   $("urlInput").classList.toggle("hidden", type !== "url");
@@ -691,7 +730,6 @@ function validPackage(name) {
 async function startBuild() {
   try {
     const membership = await api("/api/payment/my");
-
     if (!membership.premium_active) {
       throw new Error("Active Premium membership required.");
     }
@@ -710,7 +748,6 @@ async function startBuild() {
     }
 
     const form = new FormData();
-
     form.append("content_type", contentType);
     form.append("app_type", $("appType").value);
     form.append("app_name", appName);
@@ -721,12 +758,10 @@ async function startBuild() {
       const file = $("htmlFile").files[0];
       if (!file) throw new Error("Select an HTML file.");
       form.append("html_file", file);
-
     } else if (contentType === "website_zip") {
       const file = $("websiteZip").files[0];
       if (!file) throw new Error("Select a website ZIP file.");
       form.append("website_zip", file);
-
     } else {
       const url = $("websiteUrl").value.trim();
       if (!/^https?:\/\/.+/i.test(url)) {
@@ -746,15 +781,12 @@ async function startBuild() {
     });
 
     latestBuildId = result.build_id;
-
     if (!latestBuildId) {
       throw new Error("Build ID missing from server response.");
     }
 
     message("buildStatus", "Build submitted.\nBuild ID: " + latestBuildId);
-
     pollBuild(latestBuildId);
-
   } catch (e) {
     message("buildStatus", "Build error: " + e.message);
   }
@@ -793,7 +825,6 @@ async function pollBuild(buildId) {
         }
         return;
       }
-
     } catch (e) {
       message("buildStatus", "Status check: " + e.message);
     }
@@ -802,7 +833,7 @@ async function pollBuild(buildId) {
   message("buildStatus", "Build taking longer than expected. Build ID: " + buildId);
 }
 
-/* DOWNLOAD BUILD */
+/* DOWNLOAD APK */
 async function downloadBuild(buildId) {
   try {
     const response = await api(
@@ -818,17 +849,17 @@ async function downloadBuild(buildId) {
 
     downloadBlob(
       blob,
-      "HTML-TOOL-PRO-" + buildId + ".apk"
+      "HTML-TOOL-PRO-" + buildId + ".apk",
+      "APK Files"
     );
 
     message("buildStatus", "APK download started.", true);
-
   } catch (e) {
     message("buildStatus", "Download error: " + e.message);
   }
 }
 
-/* CONNECT INLINE BUTTONS */
+/* INLINE BUTTON FUNCTIONS */
 Object.assign(window, {
   togglePassword,
   signUp,
@@ -844,6 +875,12 @@ Object.assign(window, {
   previewHTML,
   downloadHTML,
   clearEditor,
+  newTXT,
+  chooseTXT,
+  openTXTFile,
+  saveTXT,
+  downloadTXT,
+  loadTextFromAndroid,
   convertText,
   copyConverted,
   downloadConverted,
@@ -880,7 +917,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     await updateUI();
-
   } catch (e) {
     message(
       "authMsg",
