@@ -785,7 +785,7 @@ async function pollBuild(buildId) {
       if (data.status === "completed") {
         if (data.conclusion === "success") {
           const btn = document.createElement("button");
-          btn.textContent = "Download APK ZIP";
+          btn.textContent = "Download APK";
           btn.onclick = () => downloadBuild(buildId);
           $("buildStatus").append(document.createElement("br"), btn);
         } else {
