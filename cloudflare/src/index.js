@@ -842,38 +842,51 @@ async function download(url, env, cors) {
     }, 409, cors);
   }
 
-  const ar = await gh(
-    `/repos/${c.owner}/${c.repo}/actions/runs/${run.id}/artifacts`,
+  // Find GitHub Release using build ID
+  const releaseResponse = await gh(
+    `/repos/${c.owner}/${c.repo}/releases/tags/apk-${id}`,
     env
   );
 
-  const data = await ar.json();
+  const release = await releaseResponse.json();
 
-  const artifact = (data.artifacts || []).find(a =>
-    a.name === "HTML-TOOL-PRO-" + id &&
-    !a.expired
+  // Find direct APK asset
+  const asset = (release.assets || []).find(a =>
+    a.name.toLowerCase().endsWith(".apk") &&
+    a.state === "uploaded"
   );
 
-  if (!artifact) {
+  if (!asset) {
     return response({
       ok: false,
-      error: "APK artifact not found"
+      error: "APK file not found in GitHub Release"
     }, 404, cors);
   }
 
+  // Download APK from GitHub Release asset API
   const file = await gh(
-    `/repos/${c.owner}/${c.repo}/actions/artifacts/${artifact.id}/zip`,
-    env
+    `/repos/${c.owner}/${c.repo}/releases/assets/${asset.id}`,
+    env,
+    {
+      headers: {
+        "Accept": "application/octet-stream"
+      }
+    }
   );
 
   const headers = new Headers(cors);
 
-  headers.set("Content-Type", "application/zip");
+  headers.set(
+    "Content-Type",
+    "application/vnd.android.package-archive"
+  );
 
   headers.set(
     "Content-Disposition",
-    `attachment; filename="HTML-TOOL-PRO-${id}.zip"`
+    `attachment; filename="${asset.name.replace(/["\r\n]/g, "_")}"`
   );
+
+  headers.set("Cache-Control", "no-store");
 
   return new Response(file.body, {
     status: 200,
