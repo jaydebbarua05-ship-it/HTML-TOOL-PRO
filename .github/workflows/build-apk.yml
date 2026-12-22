@@ -1,3 +1,4 @@
+
 name: HTML TOOL PRO APK Builder
 
 on:
@@ -11,7 +12,6 @@ on:
           - html
           - url
           - website_zip
-
       app_type:
         description: "App Type"
         required: true
@@ -19,36 +19,30 @@ on:
         options:
           - normal
           - website
-
       app_name:
         description: "Android App Name"
         required: true
         type: string
         default: "My HTML App"
-
       package_name:
         description: "Android Package Name"
         required: true
         type: string
         default: "com.example.htmlapp"
-
       version_name:
         description: "Version Name"
         required: true
         type: string
         default: "1.0"
-
       build_id:
         description: "Build ID"
         required: true
         type: string
-
       website_url:
         description: "Website URL (for URL build)"
         required: false
         type: string
         default: ""
-
       file_open_mode:
         description: "Open With Mode"
         required: true
@@ -67,7 +61,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -77,37 +70,20 @@ jobs:
 
       - name: Validate Inputs
         shell: bash
-        env:
-          BUILD_ID: ${{ inputs.build_id }}
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          APP_NAME: ${{ inputs.app_name }}
-          VERSION_NAME: ${{ inputs.version_name }}
-          CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
           set -e
-
-          if [[ ! "$BUILD_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then
+          if [[ ! "${{ inputs.build_id }}" =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo "Invalid Build ID"
             exit 1
           fi
 
-          if [[ ! "$PACKAGE_NAME" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
+          if [[ ! "${{ inputs.package_name }}" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
             echo "Invalid package name"
             exit 1
           fi
 
-          if [[ -z "$APP_NAME" ]]; then
+          if [[ -z "${{ inputs.app_name }}" ]]; then
             echo "App name is required"
-            exit 1
-          fi
-
-          if [[ ! "$VERSION_NAME" =~ ^[A-Za-z0-9_.-]+$ ]]; then
-            echo "Invalid version name"
-            exit 1
-          fi
-
-          if [[ "$CONTENT_TYPE" != "html" && "$CONTENT_TYPE" != "url" && "$CONTENT_TYPE" != "website_zip" ]]; then
-            echo "Unsupported content type"
             exit 1
           fi
 
@@ -119,17 +95,19 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -e
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-          cache-disabled: false
 
       - name: Install Python Tools
         run: |
@@ -181,66 +159,40 @@ jobs:
           if file_open_mode not in ("editor", "viewer", "none"):
               raise SystemExit("Invalid file open mode")
 
-          if not re.fullmatch(
-              r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+",
-              package_name
-          ):
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", package_name):
               raise SystemExit("Invalid Android package name")
 
           if not re.fullmatch(r"[A-Za-z0-9_.-]+", version_name):
               raise SystemExit("Invalid version name")
 
           assets.mkdir(parents=True, exist_ok=True)
-
           java_dir = java_root.joinpath(*package_name.split("."))
           java_dir.mkdir(parents=True, exist_ok=True)
 
           source_dir = root / "build-input" / build_id
 
-          # HTML input
           if content_type == "html":
               source = source_dir / "website.html"
-
               if not source.exists():
-                  raise SystemExit(
-                      "HTML input not found: " + str(source)
-                  )
-
+                  raise SystemExit("HTML input not found: " + str(source))
               shutil.copy2(source, assets / "index.html")
 
-          # Website ZIP input
           elif content_type == "website_zip":
-              # Worker uploads this exact filename.
               source = source_dir / "website_zip.zip"
-
               if not source.exists():
-                  raise SystemExit(
-                      "Website ZIP not found: " + str(source)
-                  )
+                  raise SystemExit("Website ZIP not found: " + str(source))
 
               extracted = root / "website-extracted"
-
-              if extracted.exists():
-                  shutil.rmtree(extracted)
-
-              extracted.mkdir(parents=True, exist_ok=True)
+              extracted.mkdir(exist_ok=True)
 
               with zipfile.ZipFile(source) as z:
                   for info in z.infolist():
                       target = (extracted / info.filename).resolve()
-
-                      if (
-                          not str(target).startswith(
-                              str(extracted.resolve()) + os.sep
-                          )
-                          and target != extracted.resolve()
-                      ):
+                      if not str(target).startswith(str(extracted.resolve()) + os.sep) and target != extracted.resolve():
                           raise SystemExit("Unsafe ZIP path detected")
-
                   z.extractall(extracted)
 
               index_files = list(extracted.rglob("index.html"))
-
               if not index_files:
                   raise SystemExit("index.html not found inside ZIP")
 
@@ -249,34 +201,21 @@ jobs:
 
               for item in base.iterdir():
                   destination = assets / item.name
-
                   if item.is_dir():
-                      shutil.copytree(
-                          item,
-                          destination,
-                          dirs_exist_ok=True
-                      )
+                      shutil.copytree(item, destination, dirs_exist_ok=True)
                   else:
                       shutil.copy2(item, destination)
 
-          # Website URL input
           elif content_type == "url":
               if not website_url.startswith(("https://", "http://")):
-                  raise SystemExit(
-                      "A valid HTTP or HTTPS website URL is required"
-                  )
-
-              (assets / "start_url.txt").write_text(
-                  website_url,
-                  encoding="utf-8"
-              )
+                  raise SystemExit("A valid HTTP or HTTPS website URL is required")
+              (assets / "start_url.txt").write_text(website_url, encoding="utf-8")
 
           else:
               raise SystemExit("Unsupported content type")
 
-          # Create launcher icons.
+          # Create launcher icon.
           icon_dir = app / "src/main/res"
-
           for size, folder in [
               (48, "mipmap-mdpi"),
               (72, "mipmap-hdpi"),
@@ -286,29 +225,15 @@ jobs:
           ]:
               target = icon_dir / folder
               target.mkdir(parents=True, exist_ok=True)
-
-              image = Image.new(
-                  "RGBA",
-                  (size, size),
-                  (20, 35, 60, 255)
-              )
-
+              image = Image.new("RGBA", (size, size), (20, 35, 60, 255))
               draw = ImageDraw.Draw(image)
               margin = size // 6
-
               draw.rounded_rectangle(
-                  (margin, margin, size - margin, size - margin),
-                  radius=size // 7,
+                  (margin, margin, size-margin, size-margin),
+                  radius=size//7,
                   fill=(37, 99, 235, 255)
               )
-
-              draw.text(
-                  (size // 2, size // 2),
-                  "A",
-                  fill="white",
-                  anchor="mm"
-              )
-
+              draw.text((size//2, size//2), "A", fill="white", anchor="mm")
               image.save(target / "ic_launcher.png")
 
           # Android Gradle configuration.
@@ -349,14 +274,12 @@ jobs:
               encoding="utf-8"
           )
 
-          # Android Manifest.
+          # Manifest: normal launch, HTML/ZIP viewing and text editing intents.
           manifest = '''<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <uses-permission
-                  android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
                   android:maxSdkVersion="28"/>
 
               <application
@@ -417,7 +340,6 @@ jobs:
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="application/zip"/>
                       </intent-filter>
-
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -436,7 +358,6 @@ jobs:
                           <data android:mimeType="text/plain"/>
                       </intent-filter>
               """
-
           text_send = """
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
@@ -445,26 +366,14 @@ jobs:
                       </intent-filter>
               """
 
-          safe_app_name = (
-              app_name
-              .replace("&", "&amp;")
-              .replace("<", "&lt;")
-              .replace(">", "&gt;")
-              .replace('"', "&quot;")
-              .replace("'", "&apos;")
-          )
-
           manifest = (
               manifest
-              .replace("__APP_NAME__", safe_app_name)
+              .replace("__APP_NAME__", app_name.replace("&", "&amp;").replace('"', "&quot;"))
               .replace("__TEXT_VIEW_FILTER__", text_view)
               .replace("__TEXT_SEND_FILTER__", text_send)
           )
 
-          (app / "src/main/AndroidManifest.xml").write_text(
-              manifest,
-              encoding="utf-8"
-          )
+          (app / "src/main/AndroidManifest.xml").write_text(manifest, encoding="utf-8")
 
           # MainActivity.
           java = r'''
@@ -489,13 +398,13 @@ jobs:
           import android.widget.Toast;
           import android.view.View;
           import android.view.WindowManager;
+          import android.view.Window;
           import android.content.pm.ActivityInfo;
           import android.database.Cursor;
           import android.provider.OpenableColumns;
           import java.io.InputStream;
           import java.io.ByteArrayOutputStream;
           import java.io.File;
-          import java.io.FileInputStream;
           import java.io.FileOutputStream;
           import java.io.IOException;
           import java.nio.charset.StandardCharsets;
@@ -517,13 +426,9 @@ jobs:
               @Override
               protected void onCreate(Bundle state) {
                   super.onCreate(state);
-
                   getWindow().setStatusBarColor(0xFF101827);
                   getWindow().setNavigationBarColor(0xFF101827);
-
-                  setRequestedOrientation(
-                      ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                  );
+                  setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
 
                   web = new WebView(this);
                   setContentView(web);
@@ -539,10 +444,7 @@ jobs:
                   settings.setMediaPlaybackRequiresUserGesture(false);
                   settings.setDefaultTextEncodingName("UTF-8");
 
-                  web.addJavascriptInterface(
-                      new DownloadBridge(),
-                      "AndroidDownload"
-                  );
+                  web.addJavascriptInterface(new DownloadBridge(), "AndroidDownload");
 
                   web.setWebViewClient(new WebViewClient() {
                       @Override
@@ -554,7 +456,6 @@ jobs:
                   });
 
                   web.setWebChromeClient(new WebChromeClient() {
-
                       @Override
                       public boolean onShowFileChooser(
                           WebView view,
@@ -564,7 +465,6 @@ jobs:
                           if (fileCallback != null) {
                               fileCallback.onReceiveValue(null);
                           }
-
                           fileCallback = callback;
 
                           Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -580,80 +480,52 @@ jobs:
                               fileCallback = null;
                               return false;
                           }
-
                           return true;
                       }
 
                       @Override
-                      public void onShowCustomView(
-                          View view,
-                          CustomViewCallback callback
-                      ) {
+                      public void onShowCustomView(View view, CustomViewCallback callback) {
                           super.onShowCustomView(view, callback);
-                          getWindow().addFlags(
-                              WindowManager.LayoutParams.FLAG_FULLSCREEN
-                          );
+                          getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                       }
 
                       @Override
                       public void onHideCustomView() {
                           super.onHideCustomView();
-                          getWindow().clearFlags(
-                              WindowManager.LayoutParams.FLAG_FULLSCREEN
-                          );
+                          getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                       }
                   });
 
                   web.setDownloadListener(new DownloadListener() {
                       @Override
                       public void onDownloadStart(
-                          String url,
-                          String userAgent,
-                          String contentDisposition,
-                          String mimeType,
-                          long contentLength
+                          String url, String userAgent, String contentDisposition,
+                          String mimeType, long contentLength
                       ) {
                           try {
-                              String fileName = URLUtil.guessFileName(
-                                  url,
-                                  contentDisposition,
-                                  mimeType
-                              );
-
                               DownloadManager.Request request =
                                   new DownloadManager.Request(Uri.parse(url));
-
                               request.setNotificationVisibility(
-                                  DownloadManager.Request
-                                      .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                                  DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                               );
-
-                              request.setTitle(fileName);
-
+                              String fileName = URLUtil.guessFileName(
+                                  url, contentDisposition, mimeType
+                              );
+                              if (fileName != null) {
+                                  request.setTitle(fileName);
+                              }
                               request.setDestinationInExternalPublicDir(
                                   Environment.DIRECTORY_DOWNLOADS,
-                                  fileName
+                                  fileName == null ? "download" : fileName
                               );
-
                               DownloadManager manager =
-                                  (DownloadManager)getSystemService(
-                                      DOWNLOAD_SERVICE
-                                  );
-
+                                  (DownloadManager)getSystemService(DOWNLOAD_SERVICE);
                               manager.enqueue(request);
-
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Download started",
-                                  Toast.LENGTH_SHORT
-                              ).show();
-
+                              Toast.makeText(MainActivity.this,
+                                  "Download started", Toast.LENGTH_SHORT).show();
                           } catch (Exception e) {
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Download failed",
-                                  Toast.LENGTH_LONG
-                              ).show();
+                              Toast.makeText(MainActivity.this,
+                                  "Download failed", Toast.LENGTH_LONG).show();
                           }
                       }
                   });
@@ -663,34 +535,20 @@ jobs:
                   }
               }
 
-              private String readFile(File file) throws IOException {
-                  InputStream input = new FileInputStream(file);
-                  ByteArrayOutputStream output =
-                      new ByteArrayOutputStream();
-
-                  byte[] buffer = new byte[8192];
-                  int count;
-
-                  try {
-                      while ((count = input.read(buffer)) != -1) {
-                          output.write(buffer, 0, count);
-                      }
-                  } finally {
-                      input.close();
-                  }
-
-                  return output.toString("UTF-8");
-              }
-
               private void loadStartPage() {
                   File start = new File(getFilesDir(), "start_url.txt");
-
                   try {
                       if (start.exists()) {
-                          String url = readFile(start).trim();
-
-                          if (url.startsWith("https://")
-                              || url.startsWith("http://")) {
+                          InputStream startInput = new java.io.FileInputStream(start);
+                          ByteArrayOutputStream startOutput = new ByteArrayOutputStream();
+                          byte[] startBuffer = new byte[4096];
+                          int startCount;
+                          while ((startCount = startInput.read(startBuffer)) != -1) {
+                              startOutput.write(startBuffer, 0, startCount);
+                          }
+                          startInput.close();
+                          String url = startOutput.toString("UTF-8").trim();
+                          if (url.startsWith("https://") || url.startsWith("http://")) {
                               web.loadUrl(url);
                               return;
                           }
@@ -698,29 +556,17 @@ jobs:
                   } catch (Exception ignored) {}
 
                   try {
-                      InputStream input =
-                          getAssets().open("start_url.txt");
-
-                      ByteArrayOutputStream output =
-                          new ByteArrayOutputStream();
-
+                      InputStream input = getAssets().open("start_url.txt");
+                      ByteArrayOutputStream output = new ByteArrayOutputStream();
                       byte[] buffer = new byte[8192];
                       int n;
-
-                      while ((n = input.read(buffer)) > 0) {
-                          output.write(buffer, 0, n);
-                      }
-
+                      while ((n = input.read(buffer)) > 0) output.write(buffer, 0, n);
                       input.close();
-
                       String url = output.toString("UTF-8").trim();
-
-                      if (url.startsWith("https://")
-                          || url.startsWith("http://")) {
+                      if (url.startsWith("https://") || url.startsWith("http://")) {
                           web.loadUrl(url);
                           return;
                       }
-
                   } catch (Exception ignored) {}
 
                   web.loadUrl("file:///android_asset/index.html");
@@ -743,26 +589,18 @@ jobs:
                     + "var p=href.split(',');"
                     + "var head=p[0];"
                     + "var data=p.slice(1).join(',');"
-                    + "if(head.includes(';base64'))"
-                    + "send(data,a.download||'download',head);"
-                    + "else send("
-                    + "btoa(unescape(encodeURIComponent(decodeURIComponent(data)))),"
-                    + "a.download||'download',head);"
+                    + "if(head.includes(';base64'))send(data,a.download||'download',head);"
+                    + "else send(btoa(unescape(encodeURIComponent(decodeURIComponent(data)))),a.download||'download',head);"
                     + "}"
                     + "});"
                     + "})();";
-
                   web.evaluateJavascript(script, null);
               }
 
               private void deliverPendingText() {
                   if (pendingText == null) return;
-
                   String text = pendingText;
-                  String name = pendingName == null
-                      ? "Opened Note.txt"
-                      : pendingName;
-
+                  String name = pendingName == null ? "Opened Note.txt" : pendingName;
                   pendingText = null;
                   pendingName = null;
 
@@ -772,7 +610,6 @@ jobs:
                     + JSONObject.quote(text) + ","
                     + JSONObject.quote(name)
                     + ");}";
-
                   web.evaluateJavascript(script, null);
               }
 
@@ -780,19 +617,11 @@ jobs:
                   if (intent == null) return false;
 
                   Uri uri = intent.getData();
-
-                  if (uri == null
-                      && Intent.ACTION_SEND.equals(intent.getAction())) {
-
+                  if (uri == null && Intent.ACTION_SEND.equals(intent.getAction())) {
                       if (Build.VERSION.SDK_INT >= 33) {
-                          uri = intent.getParcelableExtra(
-                              Intent.EXTRA_STREAM,
-                              Uri.class
-                          );
+                          uri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
                       } else {
-                          uri = intent.getParcelableExtra(
-                              Intent.EXTRA_STREAM
-                          );
+                          uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
                       }
                   }
 
@@ -800,11 +629,9 @@ jobs:
 
                   String name = getFileName(uri);
                   String mime = getContentResolver().getType(uri);
-
                   if (mime == null) mime = "";
 
                   String lower = name.toLowerCase();
-
                   boolean zip = lower.endsWith(".zip")
                       || mime.equals("application/zip")
                       || mime.equals("application/x-zip-compressed");
@@ -838,61 +665,34 @@ jobs:
                       return true;
                   }
 
-                  Toast.makeText(
-                      this,
+                  Toast.makeText(this,
                       "This file type is not supported",
-                      Toast.LENGTH_LONG
-                  ).show();
-
+                      Toast.LENGTH_LONG).show();
                   return true;
               }
 
               private String getFileName(Uri uri) {
                   String result = "opened-file";
                   Cursor cursor = null;
-
                   try {
-                      cursor = getContentResolver().query(
-                          uri,
-                          null,
-                          null,
-                          null,
-                          null
-                      );
-
+                      cursor = getContentResolver().query(uri, null, null, null, null);
                       if (cursor != null && cursor.moveToFirst()) {
-                          int index = cursor.getColumnIndex(
-                              OpenableColumns.DISPLAY_NAME
-                          );
-
-                          if (index >= 0) {
-                              result = cursor.getString(index);
-                          }
+                          int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                          if (index >= 0) result = cursor.getString(index);
                       }
-
                   } catch (Exception ignored) {
                   } finally {
                       if (cursor != null) cursor.close();
                   }
-
-                  if (result == null || result.trim().isEmpty()) {
-                      result = "opened-file";
-                  }
-
+                  if (result == null || result.trim().isEmpty()) result = "opened-file";
                   return result;
               }
 
               private byte[] readUri(Uri uri) throws IOException {
-                  InputStream input =
-                      getContentResolver().openInputStream(uri);
+                  InputStream input = getContentResolver().openInputStream(uri);
+                  if (input == null) throw new IOException("Unable to open file");
 
-                  if (input == null) {
-                      throw new IOException("Unable to open file");
-                  }
-
-                  ByteArrayOutputStream output =
-                      new ByteArrayOutputStream();
-
+                  ByteArrayOutputStream output = new ByteArrayOutputStream();
                   byte[] buffer = new byte[8192];
                   int count;
                   int total = 0;
@@ -900,155 +700,85 @@ jobs:
                   try {
                       while ((count = input.read(buffer)) != -1) {
                           total += count;
-
                           if (total > MAX_FILE_SIZE) {
                               throw new IOException("File is too large");
                           }
-
                           output.write(buffer, 0, count);
                       }
                   } finally {
                       input.close();
                   }
-
                   return output.toByteArray();
               }
 
               private void openTextInEditor(Uri uri, String name) {
                   try {
                       byte[] bytes = readUri(uri);
-
-                      pendingText = new String(
-                          bytes,
-                          StandardCharsets.UTF_8
-                      );
-
+                      pendingText = new String(bytes, StandardCharsets.UTF_8);
                       pendingName = name;
-
-                      web.loadUrl(
-                          "file:///android_asset/index.html"
-                      );
-
+                      web.loadUrl("file:///android_asset/index.html");
                   } catch (Exception e) {
                       pendingText = null;
                       pendingName = null;
-
-                      Toast.makeText(
-                          this,
+                      Toast.makeText(this,
                           "Could not open file: " + e.getMessage(),
-                          Toast.LENGTH_LONG
-                      ).show();
+                          Toast.LENGTH_LONG).show();
                   }
               }
 
               private void openTextInViewer(Uri uri, String name) {
                   try {
                       byte[] bytes = readUri(uri);
-
-                      String content = new String(
-                          bytes,
-                          StandardCharsets.UTF_8
-                      );
-
+                      String content = new String(bytes, StandardCharsets.UTF_8);
                       String safe = content
                           .replace("&", "&amp;")
                           .replace("<", "&lt;")
                           .replace(">", "&gt;")
                           .replace("'", "&#39;");
-
-                      String safeTitle = name
-                          .replace("&", "&amp;")
-                          .replace("<", "&lt;")
-                          .replace(">", "&gt;");
-
-                      String page =
-                          "<!doctype html><html><head>"
-                        + "<meta charset='utf-8'>"
-                        + "<meta name='viewport' "
-                        + "content='width=device-width,initial-scale=1'>"
-                        + "<title>" + safeTitle + "</title>"
-                        + "<style>"
-                        + "body{font-family:monospace;padding:16px;"
-                        + "white-space:pre-wrap;overflow-wrap:anywhere;"
-                        + "background:#101827;color:#f8fafc}"
-                        + "</style></head><body>"
-                        + safe
-                        + "</body></html>";
-
-                      web.loadDataWithBaseURL(
-                          null,
-                          page,
-                          "text/html",
-                          "UTF-8",
-                          null
-                      );
-
+                      String page = "<!doctype html><html><head><meta charset='utf-8'>"
+                          + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                          + "<title>" + name.replace("&", "&amp;").replace("<", "&lt;") + "</title>"
+                          + "<style>body{font-family:monospace;padding:16px;white-space:pre-wrap;"
+                          + "overflow-wrap:anywhere;background:#101827;color:#f8fafc}</style>"
+                          + "</head><body>" + safe + "</body></html>";
+                      web.loadDataWithBaseURL(null, page, "text/html", "UTF-8", null);
                   } catch (Exception e) {
-                      Toast.makeText(
-                          this,
-                          "Could not open text file",
-                          Toast.LENGTH_LONG
-                      ).show();
+                      Toast.makeText(this, "Could not open text file",
+                          Toast.LENGTH_LONG).show();
                   }
               }
 
               private void openHtmlFile(Uri uri, String name) {
                   try {
                       byte[] bytes = readUri(uri);
-
-                      File folder = new File(
-                          getFilesDir(),
-                          "imported-html"
-                      );
-
+                      File folder = new File(getFilesDir(), "imported-html");
                       if (!folder.exists()) folder.mkdirs();
 
-                      File output = new File(
-                          folder,
-                          "opened.html"
-                      );
-
-                      FileOutputStream stream =
-                          new FileOutputStream(output);
-
+                      File output = new File(folder, "opened.html");
+                      FileOutputStream stream = new FileOutputStream(output);
                       stream.write(bytes);
                       stream.close();
 
                       web.loadUrl(Uri.fromFile(output).toString());
-
                   } catch (Exception e) {
-                      Toast.makeText(
-                          this,
+                      Toast.makeText(this,
                           "Could not open HTML file",
-                          Toast.LENGTH_LONG
-                      ).show();
+                          Toast.LENGTH_LONG).show();
                   }
               }
 
               private void extractAndOpenZip(Uri uri) {
-                  File root = new File(
-                      getFilesDir(),
-                      "imported-website"
-                  );
-
+                  File root = new File(getFilesDir(), "imported-website");
                   try {
                       deleteFolder(root);
-
                       if (!root.exists() && !root.mkdirs()) {
-                          throw new IOException(
-                              "Cannot create import folder"
-                          );
+                          throw new IOException("Cannot create import folder");
                       }
 
-                      InputStream raw =
-                          getContentResolver().openInputStream(uri);
-
-                      if (raw == null) {
-                          throw new IOException("Cannot read ZIP file");
-                      }
+                      InputStream raw = getContentResolver().openInputStream(uri);
+                      if (raw == null) throw new IOException("Cannot read ZIP file");
 
                       ZipInputStream zip = new ZipInputStream(raw);
-
                       byte[] buffer = new byte[8192];
                       long total = 0;
                       int entries = 0;
@@ -1056,125 +786,73 @@ jobs:
 
                       try {
                           ZipEntry entry;
-
                           while ((entry = zip.getNextEntry()) != null) {
                               entries++;
+                              if (entries > 2000) throw new IOException("ZIP has too many files");
 
-                              if (entries > 2000) {
-                                  throw new IOException(
-                                      "ZIP has too many files"
-                                  );
-                              }
-
-                              File out = new File(
-                                  root,
-                                  entry.getName()
-                              );
-
-                              String rootPath =
-                                  root.getCanonicalPath()
-                                  + File.separator;
-
+                              File out = new File(root, entry.getName());
+                              String rootPath = root.getCanonicalPath() + File.separator;
                               String outPath = out.getCanonicalPath();
-
                               if (!outPath.startsWith(rootPath)) {
-                                  throw new IOException(
-                                      "Unsafe ZIP path"
-                                  );
+                                  throw new IOException("Unsafe ZIP path");
                               }
 
                               if (entry.isDirectory()) {
                                   if (!out.exists() && !out.mkdirs()) {
-                                      throw new IOException(
-                                          "Cannot create ZIP folder"
-                                      );
+                                      throw new IOException("Cannot create ZIP folder");
                                   }
-
                               } else {
                                   File parent = out.getParentFile();
-
-                                  if (parent != null
-                                      && !parent.exists()
-                                      && !parent.mkdirs()) {
-                                      throw new IOException(
-                                          "Cannot create ZIP folder"
-                                      );
+                                  if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                                      throw new IOException("Cannot create ZIP folder");
                                   }
 
-                                  FileOutputStream fileOut =
-                                      new FileOutputStream(out);
-
+                                  FileOutputStream fileOut = new FileOutputStream(out);
                                   try {
                                       int count;
-
                                       while ((count = zip.read(buffer)) != -1) {
                                           total += count;
-
                                           if (total > MAX_FILE_SIZE) {
-                                              throw new IOException(
-                                                  "ZIP content exceeds 20 MB"
-                                              );
+                                              throw new IOException("ZIP content exceeds 20 MB");
                                           }
-
                                           fileOut.write(buffer, 0, count);
                                       }
-
                                   } finally {
                                       fileOut.close();
                                   }
 
-                                  String entryName =
-                                      entry.getName().toLowerCase();
-
-                                  if (
-                                      entryName.equals("index.html")
-                                      || entryName.endsWith("/index.html")
-                                  ) {
-                                      if (indexFile == null) {
-                                          indexFile = out;
-                                      }
+                                  if (entry.getName().equalsIgnoreCase("index.html")
+                                      || entry.getName().toLowerCase().endsWith("/index.html")) {
+                                      if (indexFile == null) indexFile = out;
                                   }
                               }
-
                               zip.closeEntry();
                           }
-
                       } finally {
                           zip.close();
                       }
 
                       if (indexFile == null || !indexFile.exists()) {
-                          throw new IOException(
-                              "ZIP must contain index.html"
-                          );
+                          throw new IOException("ZIP must contain index.html");
                       }
 
                       web.loadUrl(Uri.fromFile(indexFile).toString());
-
                   } catch (Exception e) {
                       deleteFolder(root);
-
-                      Toast.makeText(
-                          this,
+                      Toast.makeText(this,
                           "Could not open ZIP: " + e.getMessage(),
-                          Toast.LENGTH_LONG
-                      ).show();
+                          Toast.LENGTH_LONG).show();
                   }
               }
 
               private void deleteFolder(File file) {
                   if (file == null || !file.exists()) return;
-
                   if (file.isDirectory()) {
                       File[] children = file.listFiles();
-
                       if (children != null) {
-                          for (File child : children) {
-                              deleteFolder(child);
-                          }
+                          for (File child : children) deleteFolder(child);
                       }
                   }
-
                   file.delete();
               }
 
@@ -1182,38 +860,19 @@ jobs:
               protected void onNewIntent(Intent intent) {
                   super.onNewIntent(intent);
                   setIntent(intent);
-
-                  if (!handleIncomingFile(intent)) {
-                      loadStartPage();
-                  }
+                  if (!handleIncomingFile(intent)) loadStartPage();
               }
 
               @Override
               protected void onActivityResult(
-                  int requestCode,
-                  int resultCode,
-                  Intent data
+                  int requestCode, int resultCode, Intent data
               ) {
-                  super.onActivityResult(
-                      requestCode,
-                      resultCode,
-                      data
-                  );
-
-                  if (
-                      requestCode == FILE_REQUEST
-                      && fileCallback != null
-                  ) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == FILE_REQUEST && fileCallback != null) {
                       Uri[] result = null;
-
-                      if (
-                          resultCode == RESULT_OK
-                          && data != null
-                          && data.getData() != null
-                      ) {
+                      if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                           result = new Uri[]{data.getData()};
                       }
-
                       fileCallback.onReceiveValue(result);
                       fileCallback = null;
                   }
@@ -1229,59 +888,33 @@ jobs:
               }
 
               public class DownloadBridge {
-
                   @JavascriptInterface
-                  public void saveBase64(
-                      String data,
-                      String name,
-                      String type
-                  ) {
+                  public void saveBase64(String data, String name, String type) {
                       runOnUiThread(() -> {
                           try {
                               byte[] bytes = android.util.Base64.decode(
-                                  data,
-                                  android.util.Base64.DEFAULT
+                                  data, android.util.Base64.DEFAULT
                               );
 
-                              File folder = getExternalFilesDir(
-                                  Environment.DIRECTORY_DOWNLOADS
-                              );
+                              File folder = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                              if (folder == null) folder = getFilesDir();
+                              if (!folder.exists()) folder.mkdirs();
 
-                              if (folder == null) {
-                                  folder = getFilesDir();
-                              }
-
-                              if (!folder.exists()) {
-                                  folder.mkdirs();
-                              }
-
-                              String safeName = name == null
-                                  ? "download"
-                                  : name.replaceAll(
-                                      "[\\\\/:*?\"<>|]",
-                                      "_"
-                                  );
-
+                              String safeName = name == null ? "download" :
+                                  name.replaceAll("[\\\\/:*?\"<>|]", "_");
                               File file = new File(folder, safeName);
 
-                              FileOutputStream output =
-                                  new FileOutputStream(file);
-
+                              FileOutputStream output = new FileOutputStream(file);
                               output.write(bytes);
                               output.close();
 
-                              Toast.makeText(
-                                  MainActivity.this,
+                              Toast.makeText(MainActivity.this,
                                   "Saved: " + file.getName(),
-                                  Toast.LENGTH_LONG
-                              ).show();
-
+                                  Toast.LENGTH_LONG).show();
                           } catch (Exception e) {
-                              Toast.makeText(
-                                  MainActivity.this,
+                              Toast.makeText(MainActivity.this,
                                   "Save failed",
-                                  Toast.LENGTH_LONG
-                              ).show();
+                                  Toast.LENGTH_LONG).show();
                           }
                       });
                   }
@@ -1294,10 +927,7 @@ jobs:
                   .replace("__FILE_OPEN_MODE__", file_open_mode)
           )
 
-          (java_dir / "MainActivity.java").write_text(
-              java,
-              encoding="utf-8"
-          )
+          (java_dir / "MainActivity.java").write_text(java, encoding="utf-8")
 
           print("Android project prepared")
           print("App:", app_name)
@@ -1306,9 +936,7 @@ jobs:
           PY
 
       - name: Build APK
-        shell: bash
         run: |
-          set -e
           gradle --no-daemon --stacktrace assembleDebug
 
       - name: Rename APK
@@ -1319,42 +947,25 @@ jobs:
           BUILD_ID: ${{ inputs.build_id }}
         run: |
           set -e
-
           mkdir -p output
-
-          SAFE_APP_NAME="${APP_NAME// /-}"
-
           cp app/build/outputs/apk/debug/app-debug.apk \
-            "output/${SAFE_APP_NAME}-${VERSION_NAME}-${BUILD_ID}.apk"
-
-          echo "APK created:"
+            "output/${APP_NAME// /-}-${VERSION_NAME}-${BUILD_ID}.apk"
           ls -lh output
 
-      # No actions/upload-artifact step here.
-      # The APK is published directly as a GitHub Release asset.
-
-      - name: Publish Direct APK Release
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_ID: ${{ inputs.build_id }}
           APP_NAME: ${{ inputs.app_name }}
           VERSION_NAME: ${{ inputs.version_name }}
-          GITHUB_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -e
-
           TAG="apk-${BUILD_ID}"
           TITLE="${APP_NAME} v${VERSION_NAME}"
 
-          # Remove an older release with the same build ID.
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release delete "$TAG" --yes 2>/dev/null || true
 
-          # Publish the actual APK file, not a ZIP artifact.
           gh release create "$TAG" output/*.apk \
             --title "$TITLE" \
-            --notes "APK build generated by HTML TOOL PRO." \
-            --target "$GITHUB_SHA"
-
-          echo "Direct APK release published successfully."
-          gh release view "$TAG"
+            --notes "APK build generated by HTML TOOL PRO."
