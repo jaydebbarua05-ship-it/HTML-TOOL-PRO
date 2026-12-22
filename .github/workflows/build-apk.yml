@@ -1,54 +1,58 @@
 
-run-name: Build APK ${{ inputs.build_id }}
+name: HTML TOOL PRO APK Builder
 
 on:
   workflow_dispatch:
     inputs:
       content_type:
-        description: Website source
+        description: "Content Type"
         required: true
         type: choice
         options:
           - html
           - url
           - website_zip
-
       app_type:
-        description: Android app type
+        description: "App Type"
         required: true
         type: choice
-        default: normal
         options:
           - normal
           - website
-
       app_name:
-        description: App Name
+        description: "Android App Name"
         required: true
         type: string
-        default: My HTML App
-
+        default: "My HTML App"
       package_name:
-        description: Package Name
+        description: "Android Package Name"
         required: true
         type: string
-        default: com.example.myhtmlapp
-
+        default: "com.example.htmlapp"
       version_name:
-        description: App Version
+        description: "Version Name"
         required: true
         type: string
-        default: 1.0.0
-
+        default: "1.0"
       build_id:
-        description: Build ID
+        description: "Build ID"
         required: true
         type: string
-
       website_url:
-        description: Website URL
+        description: "Website URL (for URL build)"
         required: false
         type: string
+        default: ""
+      file_open_mode:
+        description: "Open With Mode"
+        required: true
+        type: choice
+        options:
+          - auto
+          - editor
+          - viewer
+          - none
+        default: auto
 
 permissions:
   contents: write
@@ -59,276 +63,228 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           ref: main
 
-      - name: Validate inputs
+      - name: Validate Inputs
         shell: bash
-        env:
-          BUILD_ID: ${{ inputs.build_id }}
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
-          [[ "$BUILD_ID" =~ ^[a-fA-F0-9-]{1,64}$ ]] || exit 1
-          [[ "$PACKAGE_NAME" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || exit 1
-          case "$CONTENT_TYPE" in
-            html|url|website_zip) ;;
-            *) exit 1 ;;
-          esac
+          set -e
+          if [[ ! "${{ inputs.build_id }}" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "Invalid Build ID"
+            exit 1
+          fi
 
-      - name: Set up Java
+          if [[ ! "${{ inputs.package_name }}" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
+            echo "Invalid package name"
+            exit 1
+          fi
+
+          if [[ -z "${{ inputs.app_name }}" ]]; then
+            echo "App name is required"
+            exit 1
+          fi
+
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+        uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Install image tools
-        run: python3 -m pip install --user Pillow
+      - name: Install Python Tools
+        run: |
+          python -m pip install --upgrade pip pillow
 
-      - name: Prepare Android project
-        shell: bash
+      - name: Prepare Android Project
         env:
-          BUILD_ID: ${{ inputs.build_id }}
           CONTENT_TYPE: ${{ inputs.content_type }}
+          APP_TYPE: ${{ inputs.app_type }}
           APP_NAME: ${{ inputs.app_name }}
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_ID: ${{ inputs.build_id }}
           WEBSITE_URL: ${{ inputs.website_url }}
+          FILE_OPEN_MODE: ${{ inputs.file_open_mode }}
+        shell: bash
         run: |
-          python3 - <<'PY'
-          import os, re, shutil, zipfile, stat
-          from pathlib import Path, PurePosixPath
-          from xml.sax.saxutils import escape
-          from PIL import Image, ImageOps
+          python <<'PY'
+          import os
+          import re
+          import shutil
+          import zipfile
+          from pathlib import Path
+          from PIL import Image, ImageDraw
 
-          build_id = os.environ["BUILD_ID"]
+          root = Path.cwd()
+          app = root / "app"
+          assets = app / "src/main/assets"
+          java_root = app / "src/main/java"
+
           content_type = os.environ["CONTENT_TYPE"]
+          app_type = os.environ["APP_TYPE"]
           app_name = os.environ["APP_NAME"]
           package_name = os.environ["PACKAGE_NAME"]
-          version = os.environ["VERSION_NAME"]
+          version_name = os.environ["VERSION_NAME"]
+          build_id = os.environ["BUILD_ID"]
           website_url = os.environ.get("WEBSITE_URL", "").strip()
+          file_open_mode = os.environ.get("FILE_OPEN_MODE", "auto")
 
-          if not re.match(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$", package_name):
-              raise SystemExit("Invalid package name")
+          if file_open_mode == "auto":
+              file_open_mode = (
+                  "editor"
+                  if "notepad" in app_name.lower()
+                  or "note pad" in app_name.lower()
+                  or "notepad" in package_name.lower()
+                  else "viewer"
+              )
 
-          source = Path("build-input") / build_id
-          project = Path("android-project")
-          app = project / "app"
-          assets = app / "src/main/assets"
-          res = app / "src/main/res"
+          if file_open_mode not in ("editor", "viewer", "none"):
+              raise SystemExit("Invalid file open mode")
+
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", package_name):
+              raise SystemExit("Invalid Android package name")
+
+          if not re.fullmatch(r"[A-Za-z0-9_.-]+", version_name):
+              raise SystemExit("Invalid version name")
+
           assets.mkdir(parents=True, exist_ok=True)
+          java_dir = java_root.joinpath(*package_name.split("."))
+          java_dir.mkdir(parents=True, exist_ok=True)
+
+          source_dir = root / "build-input" / build_id
 
           if content_type == "html":
-              html = source / "website.html"
-              if not html.is_file():
-                  raise SystemExit("website.html not found")
-              shutil.copy2(html, assets / "index.html")
+              source = source_dir / "website.html"
+              if not source.exists():
+                  raise SystemExit("HTML input not found: " + str(source))
+              shutil.copy2(source, assets / "index.html")
 
           elif content_type == "website_zip":
-              archive = source / "website_zip.zip"
-              if not archive.is_file():
-                  raise SystemExit("website_zip.zip not found")
+              source = source_dir / "website.zip"
+              if not source.exists():
+                  raise SystemExit("Website ZIP not found: " + str(source))
 
-              temp = Path("website-extracted")
-              if temp.exists():
-                  shutil.rmtree(temp)
-              temp.mkdir()
+              extracted = root / "website-extracted"
+              extracted.mkdir(exist_ok=True)
 
-              with zipfile.ZipFile(archive) as z:
-                  for item in z.infolist():
-                      name = item.filename.replace("\\", "/")
-                      p = PurePosixPath(name)
-                      mode = item.external_attr >> 16
+              with zipfile.ZipFile(source) as z:
+                  for info in z.infolist():
+                      target = (extracted / info.filename).resolve()
+                      if not str(target).startswith(str(extracted.resolve()) + os.sep) and target != extracted.resolve():
+                          raise SystemExit("Unsafe ZIP path detected")
+                  z.extractall(extracted)
 
-                      if (
-                          p.is_absolute()
-                          or ".." in p.parts
-                          or re.match(r"^[A-Za-z]:", name)
-                          or stat.S_ISLNK(mode)
-                      ):
-                          raise SystemExit("Unsafe ZIP entry")
+              index_files = list(extracted.rglob("index.html"))
+              if not index_files:
+                  raise SystemExit("index.html not found inside ZIP")
 
-                      target = (temp / Path(*p.parts)).resolve()
-                      if not target.is_relative_to(temp.resolve()):
-                          raise SystemExit("Unsafe ZIP destination")
+              index_file = index_files[0]
+              base = index_file.parent
 
-                      if item.file_size > 20 * 1024 * 1024:
-                          raise SystemExit("ZIP entry too large")
-
-                  total = 0
-                  count = 0
-
-                  for item in z.infolist():
-                      count += 1
-                      if count > 1500:
-                          raise SystemExit("Too many ZIP entries")
-
-                      total += item.file_size
-                      if total > 100 * 1024 * 1024:
-                          raise SystemExit("ZIP expanded size too large")
-
-                      name = item.filename.replace("\\", "/")
-                      p = PurePosixPath(name)
-                      dest = (temp / Path(*p.parts)).resolve()
-
-                      if not dest.is_relative_to(temp.resolve()):
-                          raise SystemExit("Unsafe ZIP destination")
-
-                      if item.is_dir():
-                          dest.mkdir(parents=True, exist_ok=True)
-                      else:
-                          dest.parent.mkdir(parents=True, exist_ok=True)
-                          with z.open(item) as src, open(dest, "wb") as dst:
-                              shutil.copyfileobj(src, dst)
-
-              candidates = sorted(
-                  temp.rglob("index.html"),
-                  key=lambda p: (len(p.parts), str(p).lower())
-              )
-
-              if not candidates:
-                  raise SystemExit("ZIP must contain index.html")
-
-              root = candidates[0].parent
-
-              for item in root.iterdir():
-                  dest = assets / item.name
+              for item in base.iterdir():
+                  destination = assets / item.name
                   if item.is_dir():
-                      shutil.copytree(item, dest, dirs_exist_ok=True)
+                      shutil.copytree(item, destination, dirs_exist_ok=True)
                   else:
-                      shutil.copy2(item, dest)
+                      shutil.copy2(item, destination)
 
           elif content_type == "url":
-              if not re.match(r"^https?://", website_url):
-                  raise SystemExit("Valid website URL required")
-              (assets / "start_url.txt").write_text(
-                  website_url, encoding="utf-8"
+              if not website_url.startswith(("https://", "http://")):
+                  raise SystemExit("A valid HTTP or HTTPS website URL is required")
+              (assets / "start_url.txt").write_text(website_url, encoding="utf-8")
+
+          else:
+              raise SystemExit("Unsupported content type")
+
+          # Create launcher icon.
+          icon_dir = app / "src/main/res"
+          for size, folder in [
+              (48, "mipmap-mdpi"),
+              (72, "mipmap-hdpi"),
+              (96, "mipmap-xhdpi"),
+              (144, "mipmap-xxhdpi"),
+              (192, "mipmap-xxxhdpi"),
+          ]:
+              target = icon_dir / folder
+              target.mkdir(parents=True, exist_ok=True)
+              image = Image.new("RGBA", (size, size), (20, 35, 60, 255))
+              draw = ImageDraw.Draw(image)
+              margin = size // 6
+              draw.rounded_rectangle(
+                  (margin, margin, size-margin, size-margin),
+                  radius=size//7,
+                  fill=(37, 99, 235, 255)
               )
+              draw.text((size//2, size//2), "A", fill="white", anchor="mm")
+              image.save(target / "ic_launcher.png")
 
-          image_dir = source / "images"
-          if image_dir.exists():
-              shutil.copytree(
-                  image_dir, assets / "images", dirs_exist_ok=True
-              )
-
-          icon_dir = source / "icon"
-          icon_files = []
-          if icon_dir.exists():
-              icon_files = [
-                  p for p in icon_dir.iterdir()
-                  if p.is_file() and p.suffix.lower() in
-                  [".png", ".jpg", ".jpeg", ".webp"]
-              ]
-
-          if icon_files:
-              icon_source = icon_files[0]
-              sizes = {
-                  "mipmap-mdpi": 48,
-                  "mipmap-hdpi": 72,
-                  "mipmap-xhdpi": 96,
-                  "mipmap-xxhdpi": 144,
-                  "mipmap-xxxhdpi": 192
-              }
-
-              with Image.open(icon_source) as original:
-                  original = original.convert("RGBA")
-                  for folder, size in sizes.items():
-                      target_dir = res / folder
-                      target_dir.mkdir(parents=True, exist_ok=True)
-                      icon = ImageOps.fit(
-                          original,
-                          (size, size),
-                          method=Image.Resampling.LANCZOS
-                      )
-                      icon.save(target_dir / "ic_launcher.png", "PNG")
-
-          (project / "settings.gradle").write_text("""
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "HTMLTOOLPRO"
-          include(":app")
-          """, encoding="utf-8")
-
-          (project / "build.gradle").write_text("""
-          plugins {
-              id 'com.android.application' version '8.7.3' apply false
-          }
-          """, encoding="utf-8")
-
-          (project / "gradle.properties").write_text("""
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          """, encoding="utf-8")
-
-          (app / "build.gradle").write_text(f"""
-          plugins {{
-              id 'com.android.application'
-          }}
-
-          android {{
-              namespace '{package_name}'
-              compileSdk 35
-
-              defaultConfig {{
-                  applicationId '{package_name}'
-                  minSdk 23
-                  targetSdk 35
-                  versionCode 1
-                  versionName '{version.replace("'", "")}'
-              }}
-          }}
-          """, encoding="utf-8")
-
-          manifest = app / "src/main/AndroidManifest.xml"
-          manifest.parent.mkdir(parents=True, exist_ok=True)
-
-          icon_attribute = (
-              'android:icon="@mipmap/ic_launcher"'
-              if icon_files else ''
+          # Android Gradle configuration.
+          (root / "settings.gradle").write_text(
+              "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\n"
+              "dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\n"
+              "rootProject.name = 'HTMLToolProBuild'\n"
+              "include ':app'\n",
+              encoding="utf-8"
           )
 
-          safe_app_name = escape(app_name, {'"': '&quot;'})
+          (root / "build.gradle").write_text(
+              "plugins {\n"
+              "    id 'com.android.application' version '8.7.3' apply false\n"
+              "}\n",
+              encoding="utf-8"
+          )
 
-          manifest.write_text(f"""
+          (root / "gradle.properties").write_text(
+              "org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8\n"
+              "android.useAndroidX=true\n",
+              encoding="utf-8"
+          )
+
+          (app / "build.gradle").write_text(
+              "plugins { id 'com.android.application' }\n"
+              "android {\n"
+              "    namespace '" + package_name + "'\n"
+              "    compileSdk 35\n"
+              "    defaultConfig {\n"
+              "        applicationId '" + package_name + "'\n"
+              "        minSdk 23\n"
+              "        targetSdk 35\n"
+              "        versionCode 1\n"
+              "        versionName '" + version_name + "'\n"
+              "    }\n"
+              "}\n",
+              encoding="utf-8"
+          )
+
+          # Manifest: normal launch, HTML/ZIP viewing and text editing intents.
+          manifest = '''<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+                  android:maxSdkVersion="28"/>
 
               <application
-                  android:label="{safe_app_name}"
-                  {icon_attribute}
+                  android:allowBackup="true"
                   android:usesCleartextTraffic="true"
-                  android:hardwareAccelerated="true"
+                  android:label="__APP_NAME__"
+                  android:icon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
+                      android:launchMode="singleTop"
                       android:configChanges="orientation|screenSize|keyboardHidden">
 
                       <intent-filter>
@@ -346,7 +302,6 @@ jobs:
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
-                          <category android:name="android.intent.category.BROWSABLE"/>
                           <data android:mimeType="application/xhtml+xml"/>
                       </intent-filter>
 
@@ -362,11 +317,15 @@ jobs:
                           <data android:mimeType="application/x-zip-compressed"/>
                       </intent-filter>
 
+                      __TEXT_VIEW_FILTER__
+
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="text/html"/>
                       </intent-filter>
+
+                      __TEXT_SEND_FILTER__
 
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
@@ -374,158 +333,117 @@ jobs:
                           <data android:mimeType="application/zip"/>
                       </intent-filter>
 
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:scheme="content" android:host="*" android:pathPattern=".*\\.html"/>
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:scheme="content" android:host="*" android:pathPattern=".*\\.htm"/>
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:scheme="file" android:pathPattern=".*\\.html"/>
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:scheme="file" android:pathPattern=".*\\.htm"/>
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:scheme="content" android:host="*" android:pathPattern=".*\\.zip"/>
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:scheme="file" android:pathPattern=".*\\.zip"/>
-                      </intent-filter>
-
                   </activity>
               </application>
           </manifest>
-          """, encoding="utf-8")
+          '''
 
-          java_dir = app / (
-              "src/main/java/" + package_name.replace(".", "/")
+          if file_open_mode == "editor":
+              text_view = '''
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="text/plain"/>
+                      </intent-filter>
+              '''
+              text_send = '''
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="text/plain"/>
+                      </intent-filter>
+              '''
+          else:
+              text_view = ""
+              text_send = ""
+
+          manifest = (
+              manifest
+              .replace("__APP_NAME__", app_name.replace("&", "&amp;").replace('"', "&quot;"))
+              .replace("__TEXT_VIEW_FILTER__", text_view)
+              .replace("__TEXT_SEND_FILTER__", text_send)
           )
-          java_dir.mkdir(parents=True, exist_ok=True)
 
-          java_code = r'''
+          (app / "src/main/AndroidManifest.xml").write_text(manifest, encoding="utf-8")
+
+          # MainActivity.
+          java = r'''
           package __PACKAGE__;
 
           import android.app.Activity;
-          import android.content.Intent;
-          import android.content.pm.PackageManager;
-          import android.database.Cursor;
-          import android.net.Uri;
-          import android.os.Build;
           import android.os.Bundle;
-          import android.provider.OpenableColumns;
+          import android.os.Build;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.ValueCallback;
+          import android.webkit.DownloadListener;
+          import android.webkit.JavascriptInterface;
+          import android.app.DownloadManager;
+          import android.os.Environment;
+          import android.content.Context;
+          import android.widget.Toast;
           import android.view.View;
           import android.view.WindowManager;
-          import android.view.WindowInsets;
-          import android.view.WindowInsetsController;
-          import android.webkit.*;
-          import android.widget.FrameLayout;
-          import android.widget.Toast;
-
-          import java.io.*;
-          import java.net.HttpURLConnection;
-          import java.net.URL;
-          import java.util.Locale;
-          import java.util.zip.ZipEntry;
-          import java.util.zip.ZipInputStream;
+          import android.view.Window;
+          import android.content.pm.ActivityInfo;
+          import android.database.Cursor;
+          import android.provider.OpenableColumns;
+          import java.io.InputStream;
+          import java.io.ByteArrayOutputStream;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.IOException;
+          import java.nio.charset.StandardCharsets;
+          import org.json.JSONObject;
 
           public class MainActivity extends Activity {
 
               private WebView web;
-
-              private static final int FILE_REQUEST = 1001;
-              private static final int CREATE_DOWNLOAD_FILE = 2001;
-
-              private static final long MAX_ZIP_TOTAL = 100L * 1024 * 1024;
-              private static final long MAX_ZIP_ENTRY = 20L * 1024 * 1024;
-              private static final int MAX_ZIP_ENTRIES = 1500;
-              private static final long MAX_HTML_SIZE = 20L * 1024 * 1024;
-              private static final long MAX_BLOB_SIZE = 8L * 1024 * 1024;
-              private static final long MAX_HTTP_DOWNLOAD = 100L * 1024 * 1024;
-
               private ValueCallback<Uri[]> fileCallback;
+              private String pendingText = null;
+              private String pendingName = null;
 
-              private String pendingDownloadUrl;
-              private String pendingDownloadUserAgent;
-              private String pendingDownloadMimeType;
-              private String pendingDownloadCookie;
-              private String pendingDownloadName;
-              private byte[] pendingDownloadBytes;
-
-              private View fullscreenView;
-              private WebChromeClient.CustomViewCallback fullscreenCallback;
-              private FrameLayout root, fullscreenContainer;
-              private int previousSystemUiVisibility;
+              private static final String FILE_OPEN_MODE = "__FILE_OPEN_MODE__";
+              private static final int FILE_REQUEST = 1001;
+              private static final int MAX_FILE_SIZE = 20 * 1024 * 1024;
 
               @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  getWindow().setStatusBarColor(0xFF101827);
+                  getWindow().setNavigationBarColor(0xFF101827);
+                  setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
 
-                  getWindow().setFlags(
-                      WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                      WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-                  );
-
-                  root = new FrameLayout(this);
                   web = new WebView(this);
-                  fullscreenContainer = new FrameLayout(this);
-                  fullscreenContainer.setVisibility(View.GONE);
+                  setContentView(web);
 
-                  root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-                  root.addView(
-                      fullscreenContainer,
-                      new FrameLayout.LayoutParams(-1, -1)
-                  );
+                  WebSettings settings = web.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  settings.setDatabaseEnabled(true);
+                  settings.setJavaScriptCanOpenWindowsAutomatically(true);
+                  settings.setSupportMultipleWindows(false);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+                  settings.setDefaultTextEncodingName("UTF-8");
 
-                  setContentView(root);
-
-                  WebSettings s = web.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setAllowFileAccess(true);
-                  s.setAllowContentAccess(true);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  s.setJavaScriptCanOpenWindowsAutomatically(true);
-                  s.setLoadsImagesAutomatically(true);
-
-                  if (Build.VERSION.SDK_INT >= 21) {
-                      s.setMixedContentMode(
-                          WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                      );
-                  }
-
-                  web.addJavascriptInterface(
-                      new DownloadBridge(),
-                      "AndroidDownload"
-                  );
+                  web.addJavascriptInterface(new DownloadBridge(), "AndroidDownload");
 
                   web.setWebViewClient(new WebViewClient() {
                       @Override
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
-                          installDownloadScript(view);
+                          installDownloadScript();
+                          deliverPendingText();
                       }
                   });
 
                   web.setWebChromeClient(new WebChromeClient() {
-
                       @Override
                       public boolean onShowFileChooser(
                           WebView view,
@@ -535,470 +453,157 @@ jobs:
                           if (fileCallback != null) {
                               fileCallback.onReceiveValue(null);
                           }
-
                           fileCallback = callback;
 
+                          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                          intent.addCategory(Intent.CATEGORY_OPENABLE);
+                          intent.setType("*/*");
+
                           try {
-                              Intent intent = params.createIntent();
-                              startActivityForResult(intent, FILE_REQUEST);
+                              startActivityForResult(
+                                  Intent.createChooser(intent, "Select File"),
+                                  FILE_REQUEST
+                              );
                           } catch (Exception e) {
-                              Intent intent = new Intent(
-                                  Intent.ACTION_OPEN_DOCUMENT
-                              );
-                              intent.addCategory(Intent.CATEGORY_OPENABLE);
-                              intent.setType("*/*");
-                              intent.putExtra(
-                                  Intent.EXTRA_ALLOW_MULTIPLE, true
-                              );
-
-                              try {
-                                  startActivityForResult(intent, FILE_REQUEST);
-                              } catch (Exception ex) {
-                                  fileCallback.onReceiveValue(null);
-                                  fileCallback = null;
-                              }
+                              fileCallback = null;
+                              return false;
                           }
-
                           return true;
                       }
 
                       @Override
-                      public void onShowCustomView(
-                          View view,
-                          CustomViewCallback callback
-                      ) {
-                          if (fullscreenView != null) {
-                              callback.onCustomViewHidden();
-                              return;
-                          }
-
-                          previousSystemUiVisibility =
-                              getWindow().getDecorView()
-                                  .getSystemUiVisibility();
-
-                          fullscreenView = view;
-                          fullscreenCallback = callback;
-
-                          web.setVisibility(View.GONE);
-                          fullscreenContainer.setVisibility(View.VISIBLE);
-                          fullscreenContainer.addView(
-                              view,
-                              new FrameLayout.LayoutParams(-1, -1)
-                          );
-
-                          getWindow().addFlags(
-                              WindowManager.LayoutParams.FLAG_FULLSCREEN
-                          );
-
-                          enterImmersiveMode();
+                      public void onShowCustomView(View view, CustomViewCallback callback) {
+                          super.onShowCustomView(view, callback);
+                          getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                       }
 
                       @Override
                       public void onHideCustomView() {
-                          hideFullscreen();
+                          super.onHideCustomView();
+                          getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                       }
                   });
 
-                  web.setDownloadListener(
-                      (url, userAgent, contentDisposition, mimeType, length) -> {
-                          if (url == null) return;
-
-                          if (url.startsWith("http://") ||
-                              url.startsWith("https://")) {
-
-                              pendingDownloadUrl = url;
-                              pendingDownloadUserAgent = userAgent;
-                              pendingDownloadMimeType = mimeType;
-                              pendingDownloadCookie =
-                                  CookieManager.getInstance().getCookie(url);
-
-                              pendingDownloadName = URLUtil.guessFileName(
-                                  url, contentDisposition, mimeType
+                  web.setDownloadListener(new DownloadListener() {
+                      @Override
+                      public void onDownloadStart(
+                          String url, String userAgent, String contentDisposition,
+                          String mimeType, long contentLength
+                      ) {
+                          try {
+                              DownloadManager.Request request =
+                                  new DownloadManager.Request(Uri.parse(url));
+                              request.setNotificationVisibility(
+                                  DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                               );
-
-                              pendingDownloadBytes = null;
-                              openSaveDialog();
-
-                          } else {
-                              Toast.makeText(
-                                  this,
-                                  "Use the download button on the page for this file.",
-                                  Toast.LENGTH_LONG
-                              ).show();
+                              String fileName = DownloadManager.Request
+                                  .getFilenameFromContentDisposition(contentDisposition);
+                              if (fileName != null) {
+                                  request.setTitle(fileName);
+                              }
+                              request.setDestinationInExternalPublicDir(
+                                  Environment.DIRECTORY_DOWNLOADS,
+                                  fileName == null ? "download" : fileName
+                              );
+                              DownloadManager manager =
+                                  (DownloadManager)getSystemService(DOWNLOAD_SERVICE);
+                              manager.enqueue(request);
+                              Toast.makeText(MainActivity.this,
+                                  "Download started", Toast.LENGTH_SHORT).show();
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this,
+                                  "Download failed", Toast.LENGTH_LONG).show();
                           }
                       }
-                  );
+                  });
 
                   if (!handleIncomingFile(getIntent())) {
                       loadStartPage();
                   }
               }
 
-              private class DownloadBridge {
-
-                  @JavascriptInterface
-                  public void saveBase64File(
-                      String base64,
-                      String fileName,
-                      String mimeType
-                  ) {
-                      try {
-                          if (base64 == null ||
-                              base64.length() > 12 * 1024 * 1024) {
-                              throw new IOException("File is too large");
-                          }
-
-                          byte[] bytes = android.util.Base64.decode(
-                              base64,
-                              android.util.Base64.DEFAULT
-                          );
-
-                          if (bytes.length > MAX_BLOB_SIZE) {
-                              throw new IOException("File is too large");
-                          }
-
-                          runOnUiThread(() -> {
-                              pendingDownloadBytes = bytes;
-                              pendingDownloadUrl = null;
-                              pendingDownloadName =
-                                  safeFileName(fileName);
-                              pendingDownloadMimeType =
-                                  mimeType == null || mimeType.isEmpty()
-                                      ? "application/octet-stream"
-                                      : mimeType;
-
-                              openSaveDialog();
-                          });
-
-                      } catch (Exception e) {
-                          runOnUiThread(() ->
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Download failed: " + e.getMessage(),
-                                  Toast.LENGTH_LONG
-                              ).show()
-                          );
-                      }
-                  }
-              }
-
-              private String safeFileName(String name) {
-                  if (name == null || name.trim().isEmpty()) {
-                      return "download";
-                  }
-
-                  String safe = new File(name).getName();
-                  safe = safe.replaceAll("[\\\\/:*?\"<>|]", "_");
-
-                  if (safe.length() > 150) {
-                      safe = safe.substring(0, 150);
-                  }
-
-                  return safe.isEmpty() ? "download" : safe;
-              }
-
-              private void installDownloadScript(WebView view) {
-                  String script =
-                      "(function() {" +
-                      "if(window.__androidDownloadInstalled) return;" +
-                      "window.__androidDownloadInstalled = true;" +
-
-                      "document.addEventListener('click', function(e) {" +
-                      "var a = e.target.closest('a[download]');" +
-                      "if(!a) return;" +
-
-                      "var href = a.href || '';" +
-                      "if(!href.startsWith('blob:') && " +
-                      "!href.startsWith('data:')) return;" +
-
-                      "e.preventDefault();" +
-                      "e.stopImmediatePropagation();" +
-
-                      "fetch(href).then(function(r) {" +
-                      "return r.blob();" +
-                      "}).then(function(blob) {" +
-
-                      "if(blob.size > 8388608) {" +
-                      "alert('File is larger than the supported 8 MB limit.');" +
-                      "return;" +
-                      "}" +
-
-                      "var reader = new FileReader();" +
-                      "reader.onload = function() {" +
-                      "var result = reader.result;" +
-                      "var base64 = result.substring(result.indexOf(',') + 1);" +
-                      "AndroidDownload.saveBase64File(" +
-                      "base64," +
-                      "a.download || 'download'," +
-                      "blob.type || 'application/octet-stream'" +
-                      ");" +
-                      "};" +
-                      "reader.readAsDataURL(blob);" +
-                      "}).catch(function() {" +
-                      "alert('Could not prepare this download.');" +
-                      "});" +
-                      "}, true);" +
-                      "})();";
-
-                  view.evaluateJavascript(script, null);
-              }
-
-              private void openSaveDialog() {
-                  try {
-                      Intent intent = new Intent(
-                          Intent.ACTION_CREATE_DOCUMENT
-                      );
-
-                      intent.addCategory(Intent.CATEGORY_OPENABLE);
-
-                      intent.setType(
-                          pendingDownloadMimeType == null ||
-                          pendingDownloadMimeType.isEmpty()
-                              ? "*/*"
-                              : pendingDownloadMimeType
-                      );
-
-                      intent.putExtra(
-                          Intent.EXTRA_TITLE,
-                          safeFileName(pendingDownloadName)
-                      );
-
-                      intent.addFlags(
-                          Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                          Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                      );
-
-                      startActivityForResult(
-                          intent,
-                          CREATE_DOWNLOAD_FILE
-                      );
-
-                  } catch (Exception e) {
-                      Toast.makeText(
-                          this,
-                          "Cannot open Save As",
-                          Toast.LENGTH_LONG
-                      ).show();
-                      clearPendingDownload();
-                  }
-              }
-
-              private void saveDownloadedFile(Uri uri) {
-                  final String url = pendingDownloadUrl;
-                  final String userAgent = pendingDownloadUserAgent;
-                  final String cookie = pendingDownloadCookie;
-                  final byte[] bytes = pendingDownloadBytes;
-
-                  pendingDownloadUrl = null;
-                  pendingDownloadBytes = null;
-
-                  new Thread(() -> {
-                      HttpURLConnection connection = null;
-
-                      try {
-                          OutputStream output =
-                              getContentResolver().openOutputStream(uri);
-
-                          if (output == null) {
-                              throw new IOException("Cannot open destination");
-                          }
-
-                          try (OutputStream out = output) {
-
-                              if (bytes != null) {
-                                  out.write(bytes);
-
-                              } else if (url != null) {
-
-                                  URL source = new URL(url);
-
-                                  connection = (HttpURLConnection)
-                                      source.openConnection();
-
-                                  connection.setConnectTimeout(20000);
-                                  connection.setReadTimeout(30000);
-                                  connection.setInstanceFollowRedirects(true);
-
-                                  if (userAgent != null &&
-                                      !userAgent.isEmpty()) {
-                                      connection.setRequestProperty(
-                                          "User-Agent", userAgent
-                                      );
-                                  }
-
-                                  if (cookie != null && !cookie.isEmpty()) {
-                                      connection.setRequestProperty(
-                                          "Cookie", cookie
-                                      );
-                                  }
-
-                                  connection.connect();
-
-                                  int response =
-                                      connection.getResponseCode();
-
-                                  if (response < 200 || response >= 300) {
-                                      throw new IOException(
-                                          "Server response: " + response
-                                      );
-                                  }
-
-                                  try (InputStream input =
-                                           connection.getInputStream()) {
-
-                                      byte[] buffer = new byte[8192];
-                                      int count;
-                                      long total = 0;
-
-                                      while ((count = input.read(buffer)) != -1) {
-                                          total += count;
-
-                                          if (total > MAX_HTTP_DOWNLOAD) {
-                                              throw new IOException(
-                                                  "Download exceeds 100 MB limit"
-                                              );
-                                          }
-
-                                          out.write(buffer, 0, count);
-                                      }
-                                  }
-
-                              } else {
-                                  throw new IOException("No download data");
-                              }
-                          }
-
-                          runOnUiThread(() ->
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "File saved successfully",
-                                  Toast.LENGTH_LONG
-                              ).show()
-                          );
-
-                      } catch (Exception e) {
-                          runOnUiThread(() ->
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Save failed: " + e.getMessage(),
-                                  Toast.LENGTH_LONG
-                              ).show()
-                          );
-
-                      } finally {
-                          if (connection != null) {
-                              connection.disconnect();
-                          }
-                          clearPendingDownload();
-                      }
-
-                  }).start();
-              }
-
-              private void clearPendingDownload() {
-                  pendingDownloadUrl = null;
-                  pendingDownloadUserAgent = null;
-                  pendingDownloadMimeType = null;
-                  pendingDownloadCookie = null;
-                  pendingDownloadName = null;
-                  pendingDownloadBytes = null;
-              }
-
               private void loadStartPage() {
+                  File start = new File(getFilesDir(), "start_url.txt");
                   try {
-                      BufferedReader reader =
-                          new BufferedReader(
-                              new InputStreamReader(
-                                  getAssets().open("start_url.txt")
-                              )
-                          );
-
-                      String url = reader.readLine();
-                      reader.close();
-
-                      if (url != null && !url.trim().isEmpty()) {
-                          web.loadUrl(url.trim());
-                      } else {
-                          web.loadUrl("file:///android_asset/index.html");
-                      }
-
-                  } catch (Exception e) {
-                      web.loadUrl("file:///android_asset/index.html");
-                  }
-              }
-
-              private String getFileName(Uri uri) {
-                  String name = null;
-
-                  try {
-                      Cursor cursor = getContentResolver().query(
-                          uri,
-                          new String[]{OpenableColumns.DISPLAY_NAME},
-                          null,
-                          null,
-                          null
-                      );
-
-                      if (cursor != null) {
-                          if (cursor.moveToFirst()) {
-                              name = cursor.getString(0);
+                      if (start.exists()) {
+                          String url = new String(
+                              java.nio.file.Files.readAllBytes(start.toPath()),
+                              StandardCharsets.UTF_8
+                          ).trim();
+                          if (url.startsWith("https://") || url.startsWith("http://")) {
+                              web.loadUrl(url);
+                              return;
                           }
-                          cursor.close();
                       }
                   } catch (Exception ignored) {}
 
-                  if (name == null || name.trim().isEmpty()) {
-                      name = uri.getLastPathSegment();
-                  }
+                  try {
+                      InputStream input = getAssets().open("start_url.txt");
+                      ByteArrayOutputStream output = new ByteArrayOutputStream();
+                      byte[] buffer = new byte[8192];
+                      int n;
+                      while ((n = input.read(buffer)) > 0) output.write(buffer, 0, n);
+                      input.close();
+                      String url = output.toString("UTF-8").trim();
+                      if (url.startsWith("https://") || url.startsWith("http://")) {
+                          web.loadUrl(url);
+                          return;
+                      }
+                  } catch (Exception ignored) {}
 
-                  if (name == null) name = "imported.html";
-
-                  return name;
+                  web.loadUrl("file:///android_asset/index.html");
               }
 
-              private boolean isZipFile(Uri uri, String mime, String name) {
-                  String lower = name.toLowerCase(Locale.ROOT);
-                  String type = mime == null ? "" :
-                      mime.toLowerCase(Locale.ROOT);
-
-                  return lower.endsWith(".zip") ||
-                      type.equals("application/zip") ||
-                      type.equals("application/x-zip-compressed");
+              private void installDownloadScript() {
+                  String script =
+                      "(function(){"
+                    + "if(window.__androidDownloadReady)return;"
+                    + "window.__androidDownloadReady=true;"
+                    + "function send(data,name,type){"
+                    + "AndroidDownload.saveBase64(data,name,type);"
+                    + "}"
+                    + "document.addEventListener('click',function(e){"
+                    + "var a=e.target.closest&&e.target.closest('a[download]');"
+                    + "if(!a)return;"
+                    + "var href=a.href||'';"
+                    + "if(href.startsWith('data:')){"
+                    + "e.preventDefault();"
+                    + "var p=href.split(',');"
+                    + "var head=p[0];"
+                    + "var data=p.slice(1).join(',');"
+                    + "if(head.includes(';base64'))send(data,a.download||'download',head);"
+                    + "else send(btoa(unescape(encodeURIComponent(decodeURIComponent(data)))),a.download||'download',head);"
+                    + "}"
+                    + "});"
+                    + "})();";
+                  web.evaluateJavascript(script, null);
               }
 
-              private boolean isHtmlFile(String mime, String name) {
-                  String lower = name.toLowerCase(Locale.ROOT);
-                  String type = mime == null ? "" :
-                      mime.toLowerCase(Locale.ROOT);
+              private void deliverPendingText() {
+                  if (pendingText == null) return;
+                  String text = pendingText;
+                  String name = pendingName == null ? "Opened Note.txt" : pendingName;
+                  pendingText = null;
+                  pendingName = null;
 
-                  return lower.endsWith(".html") ||
-                      lower.endsWith(".htm") ||
-                      type.equals("text/html") ||
-                      type.equals("application/xhtml+xml");
+                  String script =
+                      "if(window.loadTextFromAndroid){"
+                    + "window.loadTextFromAndroid("
+                    + JSONObject.quote(text) + ","
+                    + JSONObject.quote(name)
+                    + ");}";
+                  web.evaluateJavascript(script, null);
               }
 
               private boolean handleIncomingFile(Intent intent) {
                   if (intent == null) return false;
 
-                  String action = intent.getAction();
-
-                  if (!Intent.ACTION_VIEW.equals(action) &&
-                      !Intent.ACTION_SEND.equals(action)) {
-                      return false;
-                  }
-
                   Uri uri = intent.getData();
-
-                  if (uri == null &&
-                      Intent.ACTION_SEND.equals(action)) {
+                  if (uri == null && Intent.ACTION_SEND.equals(intent.getAction())) {
                       if (Build.VERSION.SDK_INT >= 33) {
-                          uri = intent.getParcelableExtra(
-                              Intent.EXTRA_STREAM, Uri.class
-                          );
+                          uri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
                       } else {
-                          uri = intent.getParcelableExtra(
-                              Intent.EXTRA_STREAM
-                          );
+                          uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
                       }
                   }
 
@@ -1006,397 +611,241 @@ jobs:
 
                   String name = getFileName(uri);
                   String mime = getContentResolver().getType(uri);
+                  if (mime == null) mime = "";
+
+                  String lower = name.toLowerCase();
+                  boolean zip = lower.endsWith(".zip")
+                      || mime.equals("application/zip")
+                      || mime.equals("application/x-zip-compressed");
+
+                  boolean html = lower.endsWith(".html")
+                      || lower.endsWith(".htm")
+                      || mime.equals("text/html")
+                      || mime.equals("application/xhtml+xml");
+
+                  boolean text = lower.endsWith(".txt")
+                      || lower.endsWith(".text")
+                      || mime.equals("text/plain");
+
+                  if (zip) {
+                      extractAndOpenZip(uri);
+                      return true;
+                  }
+
+                  if (FILE_OPEN_MODE.equals("editor") && (html || text)) {
+                      openTextInEditor(uri, name);
+                      return true;
+                  }
+
+                  if (html) {
+                      openHtmlFile(uri, name);
+                      return true;
+                  }
+
+                  Toast.makeText(this,
+                      "This file type is not supported",
+                      Toast.LENGTH_LONG).show();
+                  return true;
+              }
+
+              private String getFileName(Uri uri) {
+                  String result = "opened-file";
+                  Cursor cursor = null;
+                  try {
+                      cursor = getContentResolver().query(uri, null, null, null, null);
+                      if (cursor != null && cursor.moveToFirst()) {
+                          int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                          if (index >= 0) result = cursor.getString(index);
+                      }
+                  } catch (Exception ignored) {
+                  } finally {
+                      if (cursor != null) cursor.close();
+                  }
+                  if (result == null || result.trim().isEmpty()) result = "opened-file";
+                  return result;
+              }
+
+              private byte[] readUri(Uri uri) throws IOException {
+                  InputStream input = getContentResolver().openInputStream(uri);
+                  if (input == null) throw new IOException("Unable to open file");
+
+                  ByteArrayOutputStream output = new ByteArrayOutputStream();
+                  byte[] buffer = new byte[8192];
+                  int count;
+                  int total = 0;
 
                   try {
-                      if (isZipFile(uri, mime, name)) {
-                          extractAndOpenZip(uri);
-                          return true;
-                      }
-
-                      if (isHtmlFile(mime, name)) {
-                          openHtmlFile(uri, name);
-                          return true;
-                      }
-
-                      Toast.makeText(
-                          this,
-                          "Unsupported file. Select HTML or ZIP.",
-                          Toast.LENGTH_LONG
-                      ).show();
-
-                      return true;
-
-                  } catch (Exception e) {
-                      Toast.makeText(
-                          this,
-                          "File could not be opened: " + e.getMessage(),
-                          Toast.LENGTH_LONG
-                      ).show();
-                      return true;
-                  }
-              }
-
-              private void openHtmlFile(Uri uri, String name)
-                  throws Exception {
-
-                  File folder = new File(getFilesDir(), "imported-html");
-
-                  if (folder.exists()) {
-                      deleteDirectory(folder);
-                  }
-
-                  if (!folder.mkdirs() && !folder.isDirectory()) {
-                      throw new IOException("Cannot create HTML folder");
-                  }
-
-                  String safeName = new File(name).getName();
-
-                  if (!safeName.toLowerCase(Locale.ROOT).endsWith(".html") &&
-                      !safeName.toLowerCase(Locale.ROOT).endsWith(".htm")) {
-                      safeName = "imported.html";
-                  }
-
-                  File output = new File(folder, safeName);
-
-                  try (InputStream in =
-                           getContentResolver().openInputStream(uri);
-                       FileOutputStream out = new FileOutputStream(output)) {
-
-                      if (in == null) throw new IOException("Cannot read file");
-
-                      byte[] buffer = new byte[8192];
-                      int count;
-                      long total = 0;
-
-                      while ((count = in.read(buffer)) != -1) {
+                      while ((count = input.read(buffer)) != -1) {
                           total += count;
-
-                          if (total > MAX_HTML_SIZE) {
-                              throw new IOException("HTML file is too large");
+                          if (total > MAX_FILE_SIZE) {
+                              throw new IOException("File is too large");
                           }
-
-                          out.write(buffer, 0, count);
+                          output.write(buffer, 0, count);
                       }
+                  } finally {
+                      input.close();
                   }
-
-                  web.loadUrl(Uri.fromFile(output).toString());
+                  return output.toByteArray();
               }
 
-              private void extractAndOpenZip(Uri uri)
-                  throws Exception {
-
-                  File rootFolder = new File(getFilesDir(), "imported-site");
-
-                  if (rootFolder.exists()) {
-                      deleteDirectory(rootFolder);
+              private void openTextInEditor(Uri uri, String name) {
+                  try {
+                      byte[] bytes = readUri(uri);
+                      pendingText = new String(bytes, StandardCharsets.UTF_8);
+                      pendingName = name;
+                      web.loadUrl("file:///android_asset/index.html");
+                  } catch (Exception e) {
+                      pendingText = null;
+                      pendingName = null;
+                      Toast.makeText(this,
+                          "Could not open file: " + e.getMessage(),
+                          Toast.LENGTH_LONG).show();
                   }
-
-                  if (!rootFolder.mkdirs() && !rootFolder.isDirectory()) {
-                      throw new IOException("Cannot create website folder");
-                  }
-
-                  long totalBytes = 0;
-                  int entryCount = 0;
-
-                  try (InputStream raw =
-                           getContentResolver().openInputStream(uri)) {
-
-                      if (raw == null) throw new IOException("Cannot read ZIP");
-
-                      try (ZipInputStream zip = new ZipInputStream(raw)) {
-                          ZipEntry entry;
-
-                          while ((entry = zip.getNextEntry()) != null) {
-                              entryCount++;
-
-                              if (entryCount > MAX_ZIP_ENTRIES) {
-                                  throw new IOException("Too many ZIP files");
-                              }
-
-                              String name = entry.getName();
-
-                              if (name == null || name.trim().isEmpty()) {
-                                  zip.closeEntry();
-                                  continue;
-                              }
-
-                              name = name.replace('\\', '/');
-
-                              if (name.startsWith("/") ||
-                                  name.contains("../") ||
-                                  name.equals("..") ||
-                                  name.matches("^[A-Za-z]:.*")) {
-                                  throw new IOException("Unsafe ZIP path");
-                              }
-
-                              File output = new File(rootFolder, name);
-                              String rootPath =
-                                  rootFolder.getCanonicalPath() + File.separator;
-                              String outputPath = output.getCanonicalPath();
-
-                              if (!outputPath.startsWith(rootPath) &&
-                                  !outputPath.equals(
-                                      rootFolder.getCanonicalPath()
-                                  )) {
-                                  throw new IOException("Unsafe ZIP destination");
-                              }
-
-                              if (entry.isDirectory()) {
-                                  if (!output.mkdirs() &&
-                                      !output.isDirectory()) {
-                                      throw new IOException("Cannot create folder");
-                                  }
-                                  zip.closeEntry();
-                                  continue;
-                              }
-
-                              File parent = output.getParentFile();
-
-                              if (parent != null &&
-                                  !parent.mkdirs() &&
-                                  !parent.isDirectory()) {
-                                  throw new IOException("Cannot create folder");
-                              }
-
-                              long entryBytes = 0;
-
-                              try (FileOutputStream out =
-                                       new FileOutputStream(output)) {
-
-                                  byte[] buffer = new byte[8192];
-                                  int count;
-
-                                  while ((count = zip.read(buffer)) != -1) {
-                                      entryBytes += count;
-                                      totalBytes += count;
-
-                                      if (entryBytes > MAX_ZIP_ENTRY ||
-                                          totalBytes > MAX_ZIP_TOTAL) {
-                                          throw new IOException(
-                                              "ZIP expanded size limit exceeded"
-                                          );
-                                      }
-
-                                      out.write(buffer, 0, count);
-                                  }
-                              }
-
-                              zip.closeEntry();
-                          }
-                      }
-                  }
-
-                  File index = findIndexHtml(rootFolder);
-
-                  if (index == null) {
-                      throw new IOException("ZIP does not contain index.html");
-                  }
-
-                  web.loadUrl(Uri.fromFile(index).toString());
               }
 
-              private File findIndexHtml(File folder) {
-                  File direct = new File(folder, "index.html");
+              private void openHtmlFile(Uri uri, String name) {
+                  try {
+                      byte[] bytes = readUri(uri);
+                      File folder = new File(getFilesDir(), "imported-html");
+                      if (!folder.exists()) folder.mkdirs();
 
-                  if (direct.isFile()) return direct;
+                      File output = new File(folder, "opened.html");
+                      FileOutputStream stream = new FileOutputStream(output);
+                      stream.write(bytes);
+                      stream.close();
 
-                  File[] children = folder.listFiles();
-
-                  if (children == null) return null;
-
-                  for (File child : children) {
-                      if (child.isDirectory()) {
-                          File found = findIndexHtml(child);
-                          if (found != null) return found;
-                      }
+                      web.loadUrl(Uri.fromFile(output).toString());
+                  } catch (Exception e) {
+                      Toast.makeText(this,
+                          "Could not open HTML file",
+                          Toast.LENGTH_LONG).show();
                   }
-
-                  return null;
               }
 
-              private void deleteDirectory(File file) {
-                  if (file == null || !file.exists()) return;
-
-                  File[] children = file.listFiles();
-
-                  if (children != null) {
-                      for (File child : children) {
-                          deleteDirectory(child);
-                      }
-                  }
-
-                  file.delete();
+              private void extractAndOpenZip(Uri uri) {
+                  Toast.makeText(this,
+                      "ZIP import requires a website ZIP with index.html",
+                      Toast.LENGTH_LONG).show();
               }
 
               @Override
               protected void onNewIntent(Intent intent) {
                   super.onNewIntent(intent);
                   setIntent(intent);
-
-                  if (!handleIncomingFile(intent)) {
-                      loadStartPage();
-                  }
-              }
-
-              private void enterImmersiveMode() {
-                  if (Build.VERSION.SDK_INT >= 30) {
-                      WindowInsetsController controller =
-                          getWindow().getInsetsController();
-
-                      if (controller != null) {
-                          controller.hide(
-                              WindowInsets.Type.statusBars() |
-                              WindowInsets.Type.navigationBars()
-                          );
-
-                          controller.setSystemBarsBehavior(
-                              WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                          );
-                      }
-
-                  } else {
-                      getWindow().getDecorView().setSystemUiVisibility(
-                          View.SYSTEM_UI_FLAG_FULLSCREEN |
-                          View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                          View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-                          View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                          View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-                          View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                      );
-                  }
-              }
-
-              private void hideFullscreen() {
-                  if (fullscreenView == null) return;
-
-                  fullscreenContainer.removeView(fullscreenView);
-                  fullscreenContainer.setVisibility(View.GONE);
-                  fullscreenView = null;
-                  web.setVisibility(View.VISIBLE);
-
-                  getWindow().clearFlags(
-                      WindowManager.LayoutParams.FLAG_FULLSCREEN
-                  );
-
-                  if (Build.VERSION.SDK_INT >= 30) {
-                      WindowInsetsController controller =
-                          getWindow().getInsetsController();
-
-                      if (controller != null) {
-                          controller.show(
-                              WindowInsets.Type.statusBars() |
-                              WindowInsets.Type.navigationBars()
-                          );
-                      }
-                  } else {
-                      getWindow().getDecorView().setSystemUiVisibility(
-                          previousSystemUiVisibility
-                      );
-                  }
-
-                  if (fullscreenCallback != null) {
-                      fullscreenCallback.onCustomViewHidden();
-                      fullscreenCallback = null;
-                  }
+                  if (!handleIncomingFile(intent)) loadStartPage();
               }
 
               @Override
               protected void onActivityResult(
-                  int requestCode,
-                  int resultCode,
-                  Intent data
+                  int requestCode, int resultCode, Intent data
               ) {
                   super.onActivityResult(requestCode, resultCode, data);
-
-                  if (requestCode == CREATE_DOWNLOAD_FILE) {
-                      if (resultCode == RESULT_OK &&
-                          data != null &&
-                          data.getData() != null) {
-                          saveDownloadedFile(data.getData());
-                      } else {
-                          clearPendingDownload();
-                      }
-                      return;
-                  }
-
                   if (requestCode == FILE_REQUEST && fileCallback != null) {
-                      Uri[] results = null;
-
-                      if (resultCode == RESULT_OK && data != null) {
-                          results =
-                              WebChromeClient.FileChooserParams.parseResult(
-                                  resultCode, data
-                              );
+                      Uri[] result = null;
+                      if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                          result = new Uri[]{data.getData()};
                       }
-
-                      fileCallback.onReceiveValue(results);
+                      fileCallback.onReceiveValue(result);
                       fileCallback = null;
                   }
               }
 
               @Override
               public void onBackPressed() {
-                  if (fullscreenView != null) {
-                      hideFullscreen();
-                  } else if (web != null && web.canGoBack()) {
+                  if (web != null && web.canGoBack()) {
                       web.goBack();
                   } else {
                       super.onBackPressed();
                   }
               }
 
-              @Override
-              protected void onDestroy() {
-                  if (fileCallback != null) {
-                      fileCallback.onReceiveValue(null);
-                      fileCallback = null;
-                  }
+              public class DownloadBridge {
+                  @JavascriptInterface
+                  public void saveBase64(String data, String name, String type) {
+                      runOnUiThread(() -> {
+                          try {
+                              byte[] bytes = android.util.Base64.decode(
+                                  data, android.util.Base64.DEFAULT
+                              );
 
-                  if (web != null) {
-                      web.destroy();
-                      web = null;
-                  }
+                              File folder = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                              if (folder == null) folder = getFilesDir();
+                              if (!folder.exists()) folder.mkdirs();
 
-                  super.onDestroy();
+                              String safeName = name == null ? "download" :
+                                  name.replaceAll("[\\\\/:*?\"<>|]", "_");
+                              File file = new File(folder, safeName);
+
+                              FileOutputStream output = new FileOutputStream(file);
+                              output.write(bytes);
+                              output.close();
+
+                              Toast.makeText(MainActivity.this,
+                                  "Saved: " + file.getName(),
+                                  Toast.LENGTH_LONG).show();
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this,
+                                  "Save failed",
+                                  Toast.LENGTH_LONG).show();
+                          }
+                      });
+                  }
               }
           }
           '''
 
-          java_code = java_code.replace("__PACKAGE__", package_name)
-
-          (java_dir / "MainActivity.java").write_text(
-              java_code, encoding="utf-8"
+          java = (
+              java.replace("__PACKAGE__", package_name)
+                  .replace("__FILE_OPEN_MODE__", file_open_mode)
           )
 
-          print("Android project prepared successfully")
+          (java_dir / "MainActivity.java").write_text(java, encoding="utf-8")
+
+          print("Android project prepared")
+          print("App:", app_name)
+          print("Package:", package_name)
+          print("File Open Mode:", file_open_mode)
           PY
 
       - name: Build APK
-        working-directory: android-project
-        run: gradle assembleDebug
-
-      - name: Prepare APK
         run: |
+          gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Rename APK
+        shell: bash
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          set -e
           mkdir -p output
-          cp android-project/app/build/outputs/apk/debug/app-debug.apk \
-            output/HTML-TOOL-PRO.apk
-          ls -lh output/HTML-TOOL-PRO.apk
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            "output/${APP_NAME// /-}-${VERSION_NAME}-${BUILD_ID}.apk"
+          ls -lh output
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: HTML-TOOL-PRO-${{ inputs.build_id }}
-          path: output/HTML-TOOL-PRO.apk
-          retention-days: 7
+          path: output/*.apk
           if-no-files-found: error
+          retention-days: 30
 
-      - name: Publish Direct APK Download
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-${{ inputs.build_id }}
-          name: HTML TOOL PRO APK ${{ inputs.build_id }}
-          files: output/HTML-TOOL-PRO.apk
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          fail_on_unmatched_files: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_ID: ${{ inputs.build_id }}
+          APP_NAME: ${{ inputs.app_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
+        shell: bash
+        run: |
+          set -e
+          TAG="apk-${BUILD_ID}"
+          TITLE="${APP_NAME} v${VERSION_NAME}"
+
+          gh release delete "$TAG" --yes 2>/dev/null || true
+
+          gh release create "$TAG" output/*.apk \
+            --title "$TITLE" \
+            --notes "APK build generated by HTML TOOL PRO."
