@@ -809,10 +809,19 @@ async function downloadBuild(buildId) {
       "/api/download?build_id=" + encodeURIComponent(buildId)
     );
 
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || "APK download failed");
+    }
+
     const blob = await response.blob();
 
-    downloadBlob(blob, "HTML-TOOL-PRO-" + buildId + ".zip");
-    message("buildStatus", "Download started.", true);
+    downloadBlob(
+      blob,
+      "HTML-TOOL-PRO-" + buildId + ".apk"
+    );
+
+    message("buildStatus", "APK download started.", true);
 
   } catch (e) {
     message("buildStatus", "Download error: " + e.message);
