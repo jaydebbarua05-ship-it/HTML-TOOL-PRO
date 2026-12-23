@@ -1,3 +1,4 @@
+
 name: HTML TOOL PRO APK Builder
 
 run-name: HTML TOOL PRO Build ${{ inputs.build_id }}
@@ -427,12 +428,24 @@ jobs:
                           <data android:mimeType="application/x-zip-compressed"/>
                       </intent-filter>
 
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/x-zip"/>
+                      </intent-filter>
+
                       __TEXT_VIEW_FILTER__
 
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="text/html"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/xhtml+xml"/>
                       </intent-filter>
 
                       __TEXT_SEND_FILTER__
@@ -447,6 +460,12 @@ jobs:
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
                           <data android:mimeType="application/x-zip-compressed"/>
+                      </intent-filter>
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/x-zip"/>
                       </intent-filter>
 
                   </activity>
@@ -523,6 +542,7 @@ jobs:
           import java.io.FileOutputStream;
           import java.io.IOException;
           import java.nio.charset.StandardCharsets;
+          import java.util.Locale;
           import java.util.zip.ZipEntry;
           import java.util.zip.ZipInputStream;
           import org.json.JSONObject;
@@ -709,7 +729,7 @@ jobs:
               }
 
               private String getFolderForFile(String name) {
-                  String lower = name == null ? "" : name.toLowerCase();
+                  String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
 
                   if (lower.endsWith(".txt")) return "TXT Files";
                   if (lower.endsWith(".apk")) return "APK Files";
@@ -871,15 +891,33 @@ jobs:
                   if (uri == null) return false;
 
                   String name = getFileName(uri);
+
+                  // Prefer the MIME type resolved from the actual file.
+                  // If Android gives a generic or empty MIME type,
+                  // fall back to the MIME type supplied by the incoming Intent.
                   String mime = getContentResolver().getType(uri);
 
-                  if (mime == null) mime = "";
+                  if (
+                      mime == null
+                      || mime.trim().isEmpty()
+                      || mime.equalsIgnoreCase("application/octet-stream")
+                      || mime.equalsIgnoreCase("*/*")
+                  ) {
+                      mime = intent.getType();
+                  }
 
-                  String lower = name.toLowerCase();
+                  if (mime == null) {
+                      mime = "";
+                  }
+
+                  mime = mime.trim().toLowerCase(Locale.ROOT);
+
+                  String lower = name.toLowerCase(Locale.ROOT);
 
                   boolean zip = lower.endsWith(".zip")
                       || mime.equals("application/zip")
-                      || mime.equals("application/x-zip-compressed");
+                      || mime.equals("application/x-zip-compressed")
+                      || mime.equals("application/x-zip");
 
                   boolean html = lower.endsWith(".html")
                       || lower.endsWith(".htm")
