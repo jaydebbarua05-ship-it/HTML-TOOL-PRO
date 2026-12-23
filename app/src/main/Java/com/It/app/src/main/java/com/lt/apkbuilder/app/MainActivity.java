@@ -1,3 +1,4 @@
+
 package com.lt.mediaplayer;
 
 import android.app.Activity;
@@ -6,11 +7,13 @@ import android.content.Context;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Build;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.webkit.*;
 import android.widget.Toast;
 import android.util.Base64;
@@ -20,7 +23,6 @@ import android.view.WindowManager;
 import android.view.MotionEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.VideoView;
 import android.widget.MediaController;
@@ -28,10 +30,15 @@ import android.widget.TextView;
 import android.graphics.Color;
 import android.view.Gravity;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
 
@@ -50,6 +57,11 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> uploadCallback;
 
     private static final int FILE_REQUEST = 1001;
+    private static final int MAX_TEXT_FILE_SIZE = 15 * 1024 * 1024;
+
+    private String pendingDocumentText;
+    private String pendingDocumentName;
+    private boolean editorPageReady = false;
 
     private int previousRequestedOrientation =
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
@@ -64,17 +76,13 @@ public class MainActivity extends Activity {
     private float touchDownY;
     private boolean fullscreenTouchStarted = false;
 
-    private final int touchSlop;
+    private final int touchSlop = 24;
 
     private static final String WEBSITE_URL =
             "https://jaydebbarua05-ship-it.github.io/HTML-TOOL-PRO/";
 
     private static final String TRUSTED_HOST =
             "jaydebbarua05-ship-it.github.io";
-
-    public MainActivity() {
-        touchSlop = 24;
-    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -158,14 +166,13 @@ public class MainActivity extends Activity {
             webView.loadUrl(WEBSITE_URL);
         }
 
-        handleMediaIntent(getIntent());
+        handleIncomingIntent(getIntent());
     }
 
     private void setupWebView() {
 
         WebSettings settings = webView.getSettings();
 
-        // Chromium WebView settings
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
@@ -178,7 +185,6 @@ public class MainActivity extends Activity {
 
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadsImagesAutomatically(true);
-
         settings.setDefaultTextEncodingName("UTF-8");
 
         settings.setSupportZoom(false);
@@ -203,6 +209,14 @@ public class MainActivity extends Activity {
         );
 
         webView.setWebViewClient(new WebViewClient() {
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+
+                editorPageReady = true;
+                deliverPendingDocument();
+            }
 
             @Override
             public boolean shouldOverrideUrlLoading(
@@ -296,7 +310,6 @@ public class MainActivity extends Activity {
                 }
             }
 
-            // Native HTML video fullscreen
             @Override
             public void onShowCustomView(
                     View view,
@@ -352,7 +365,6 @@ public class MainActivity extends Activity {
                 hideCustomView();
             }
 
-            // This player does not need camera or microphone access.
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 request.deny();
@@ -432,8 +444,182 @@ public class MainActivity extends Activity {
         });
     }
 
-    // Activity-level touch detection.
-    // Video controls ke touch events ko consume nahi karta.
+    // Android File Manager se incoming document handle karega.
+    private boolean handleIncomingIntent(Intent intent) {
+
+        if (intent == null) return false;
+
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())) {
+            return false;
+        }
+
+        Uri uri = intent.getData();
+
+        if (uri == null) return false;
+
+        String mime = intent.getType();
+
+        if (mime == null) {
+            mime = getContentResolver().getType(uri);
+        }
+
+        if (mime == null) mime = "";
+
+        String name = getDocumentName(uri);
+        String lowerName = name.toLowerCase();
+
+        boolean isTextDocument =
+                mime.startsWith("text/") ||
+                mime.equals("application/xhtml+xml") ||
+                lowerName.endsWith(".html") ||
+                lowerName.endsWith(".htm") ||
+                lowerName.endsWith(".txt") ||
+                lowerName.endsWith(".text");
+
+        if (isTextDocument) {
+            openTextDocument(uri, name);
+            return true;
+        }
+
+        if (mime.startsWith("video/") ||
+                mime.startsWith("audio/")) {
+
+            openMedia(uri, mime);
+            return true;
+        }
+
+        showToast("Unsupported file type");
+        return true;
+    }
+
+    // Document ka asli naam.
+    private String getDocumentName(Uri uri) {
+
+        String name = "Opened Note";
+
+        try (Cursor cursor = getContentResolver().query(
+                uri,
+                new String[]{OpenableColumns.DISPLAY_NAME},
+                null,
+                null,
+                null
+        )) {
+
+            if (cursor != null && cursor.moveToFirst()) {
+
+                int index = cursor.getColumnIndex(
+                        OpenableColumns.DISPLAY_NAME
+                );
+
+                if (index >= 0) {
+                    String result = cursor.getString(index);
+
+                    if (result != null && !result.isEmpty()) {
+                        name = result;
+                    }
+                }
+            }
+
+        } catch (Exception ignored) {}
+
+        return name;
+    }
+
+    // HTML / TXT ko background thread mein read karega.
+    private void openTextDocument(Uri uri, String name) {
+
+        showToast("Opening " + name);
+
+        new Thread(() -> {
+
+            try (InputStream input =
+                         getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream output =
+                         new ByteArrayOutputStream()) {
+
+                if (input == null) {
+                    throw new Exception("Cannot read file");
+                }
+
+                byte[] buffer = new byte[8192];
+                int count;
+                int total = 0;
+
+                while ((count = input.read(buffer)) != -1) {
+
+                    total += count;
+
+                    if (total > MAX_TEXT_FILE_SIZE) {
+                        throw new Exception(
+                                "File is larger than 15 MB"
+                        );
+                    }
+
+                    output.write(buffer, 0, count);
+                }
+
+                String content = new String(
+                        output.toByteArray(),
+                        StandardCharsets.UTF_8
+                );
+
+                runOnUiThread(() -> {
+
+                    pendingDocumentText = content;
+                    pendingDocumentName = name;
+
+                    mediaContainer.setVisibility(View.GONE);
+                    webView.setVisibility(View.VISIBLE);
+
+                    deliverPendingDocument();
+                });
+
+            } catch (Exception e) {
+
+                runOnUiThread(() ->
+                        showToast("Cannot open file: " + e.getMessage())
+                );
+            }
+
+        }).start();
+    }
+
+    // Java se HTML editor ke JavaScript function ko call karega.
+    private void deliverPendingDocument() {
+
+        if (!editorPageReady ||
+                pendingDocumentText == null ||
+                pendingDocumentName == null ||
+                webView == null) {
+            return;
+        }
+
+        final String content = pendingDocumentText;
+        final String name = pendingDocumentName;
+
+        pendingDocumentText = null;
+        pendingDocumentName = null;
+
+        String script =
+                "if(typeof window.loadTextFromAndroid==='function'){" +
+                "window.loadTextFromAndroid(" +
+                JSONObject.quote(content) + "," +
+                JSONObject.quote(name) +
+                ");" +
+                "}else{" +
+                "console.error('LT Note Pad editor function not found');" +
+                "}";
+
+        webView.evaluateJavascript(script, result -> {
+
+            if (result != null && result.contains("error")) {
+                showToast("Editor could not load document");
+            } else {
+                showToast("File opened in LT Note Pad");
+            }
+        });
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
 
@@ -478,7 +664,6 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(event);
     }
 
-    // Hide status and navigation bars in fullscreen.
     private void applySystemBarsMode() {
 
         View decor = getWindow().getDecorView();
@@ -513,7 +698,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Show navigation buttons while keeping status bar hidden.
     private void showSystemBarsMode() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -607,9 +791,7 @@ public class MainActivity extends Activity {
                 previousSystemUiVisibility
         );
 
-        setRequestedOrientation(
-                previousRequestedOrientation
-        );
+        setRequestedOrientation(previousRequestedOrientation);
 
         if (customViewCallback != null) {
             customViewCallback.onCustomViewHidden();
@@ -637,43 +819,6 @@ public class MainActivity extends Activity {
             showToast("This media format may not be supported");
             return true;
         });
-    }
-
-    private void handleMediaIntent(Intent intent) {
-
-        if (intent == null) return;
-
-        String action = intent.getAction();
-
-        if (!Intent.ACTION_VIEW.equals(action)) return;
-
-        Uri mediaUri = intent.getData();
-
-        if (mediaUri == null) return;
-
-        String mimeType = intent.getType();
-
-        if (mimeType == null) {
-            mimeType = getContentResolver().getType(mediaUri);
-        }
-
-        if (mimeType == null) mimeType = "";
-
-        if (!mimeType.startsWith("video/") &&
-                !mimeType.startsWith("audio/")) {
-
-            showToast("Unsupported media file");
-            return;
-        }
-
-        try {
-            getContentResolver().takePersistableUriPermission(
-                    mediaUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-            );
-        } catch (Exception ignored) {}
-
-        openMedia(mediaUri, mimeType);
     }
 
     private void openMedia(Uri uri, String mimeType) {
@@ -704,7 +849,8 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleMediaIntent(intent);
+
+        handleIncomingIntent(intent);
     }
 
     private boolean handleNavigation(String url) {
@@ -1003,7 +1149,6 @@ public class MainActivity extends Activity {
         }
 
         if (customView != null) {
-
             fullscreenContainer.removeView(customView);
             customView = null;
         }
