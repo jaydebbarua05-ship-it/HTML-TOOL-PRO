@@ -378,6 +378,7 @@ jobs:
           )
 
           # Android Manifest.
+          # TXT and HTML file associations are added only in editor mode.
           manifest = '''<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
@@ -403,18 +404,9 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
 
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <category android:name="android.intent.category.BROWSABLE"/>
-                          <data android:mimeType="text/html"/>
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.VIEW"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:mimeType="application/xhtml+xml"/>
-                      </intent-filter>
+                      __HTML_VIEW_FILTER__
+                      __XHTML_VIEW_FILTER__
+                      __TEXT_VIEW_FILTER__
 
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
@@ -434,20 +426,8 @@ jobs:
                           <data android:mimeType="application/x-zip"/>
                       </intent-filter>
 
-                      __TEXT_VIEW_FILTER__
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.SEND"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:mimeType="text/html"/>
-                      </intent-filter>
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.SEND"/>
-                          <category android:name="android.intent.category.DEFAULT"/>
-                          <data android:mimeType="application/xhtml+xml"/>
-                      </intent-filter>
-
+                      __HTML_SEND_FILTER__
+                      __XHTML_SEND_FILTER__
                       __TEXT_SEND_FILTER__
 
                       <intent-filter>
@@ -473,7 +453,31 @@ jobs:
           </manifest>
           '''
 
-          text_view = """
+          html_view = ""
+          xhtml_view = ""
+          text_view = ""
+          html_send = ""
+          xhtml_send = ""
+          text_send = ""
+
+          if file_open_mode == "editor":
+              html_view = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="text/html"/>
+                      </intent-filter>
+              """
+
+              xhtml_view = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/xhtml+xml"/>
+                      </intent-filter>
+              """
+
+              text_view = """
                       <intent-filter>
                           <action android:name="android.intent.action.VIEW"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -481,7 +485,23 @@ jobs:
                       </intent-filter>
               """
 
-          text_send = """
+              html_send = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="text/html"/>
+                      </intent-filter>
+              """
+
+              xhtml_send = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.SEND"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                          <data android:mimeType="application/xhtml+xml"/>
+                      </intent-filter>
+              """
+
+              text_send = """
                       <intent-filter>
                           <action android:name="android.intent.action.SEND"/>
                           <category android:name="android.intent.category.DEFAULT"/>
@@ -491,11 +511,12 @@ jobs:
 
           manifest = (
               manifest
-              .replace(
-                  "__APP_NAME__",
-                  escape(app_name, {'"': '&quot;'})
-              )
+              .replace("__APP_NAME__", escape(app_name, {'"': '&quot;'}))
+              .replace("__HTML_VIEW_FILTER__", html_view)
+              .replace("__XHTML_VIEW_FILTER__", xhtml_view)
               .replace("__TEXT_VIEW_FILTER__", text_view)
+              .replace("__HTML_SEND_FILTER__", html_send)
+              .replace("__XHTML_SEND_FILTER__", xhtml_send)
               .replace("__TEXT_SEND_FILTER__", text_send)
           )
 
@@ -534,7 +555,6 @@ jobs:
           import android.database.Cursor;
           import android.provider.OpenableColumns;
           import android.provider.MediaStore;
-          import android.content.pm.PackageManager;
           import java.io.InputStream;
           import java.io.OutputStream;
           import java.io.ByteArrayOutputStream;
@@ -849,22 +869,26 @@ jobs:
               private void deliverPendingText() {
                   if (pendingText == null) return;
 
-                  String text = pendingText;
-                  String name = pendingName == null
+                  final String text = pendingText;
+                  final String name = pendingName == null
                       ? "Opened Note.txt"
                       : pendingName;
 
-                  pendingText = null;
-                  pendingName = null;
-
                   String script =
-                      "if(window.loadTextFromAndroid){"
+                      "(function(){"
+                    + "if(typeof window.loadTextFromAndroid!=='function')return false;"
                     + "window.loadTextFromAndroid("
                     + JSONObject.quote(text) + ","
                     + JSONObject.quote(name)
-                    + ");}";
+                    + ");return true;"
+                    + "})()";
 
-                  web.evaluateJavascript(script, null);
+                  web.evaluateJavascript(script, result -> {
+                      if ("true".equals(result)) {
+                          pendingText = null;
+                          pendingName = null;
+                      }
+                  });
               }
 
               private boolean handleIncomingFile(Intent intent) {
@@ -892,9 +916,6 @@ jobs:
 
                   String name = getFileName(uri);
 
-                  // Prefer the MIME type resolved from the actual file.
-                  // If Android gives a generic or empty MIME type,
-                  // fall back to the MIME type supplied by the incoming Intent.
                   String mime = getContentResolver().getType(uri);
 
                   if (
