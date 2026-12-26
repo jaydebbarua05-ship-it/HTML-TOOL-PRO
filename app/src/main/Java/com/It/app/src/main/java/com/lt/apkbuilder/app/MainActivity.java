@@ -383,7 +383,6 @@ public class MainActivity extends Activity {
                 if (url == null ||
                         !(url.startsWith("https://") ||
                                 url.startsWith("http://"))) {
-
                     showToast("Unsupported download link");
                     return;
                 }
@@ -401,7 +400,7 @@ public class MainActivity extends Activity {
                 DownloadManager.Request request =
                         new DownloadManager.Request(Uri.parse(url));
 
-                String name = URLUtil.guessFileName(
+                String name = getDownloadFileName(
                         url,
                         contentDisposition,
                         mimeType
@@ -409,6 +408,10 @@ public class MainActivity extends Activity {
 
                 request.setTitle(name);
                 request.setDescription("Downloading...");
+
+                if (mimeType != null && !mimeType.trim().isEmpty()) {
+                    request.setMimeType(mimeType);
+                }
 
                 request.setNotificationVisibility(
                         DownloadManager.Request
@@ -423,10 +426,7 @@ public class MainActivity extends Activity {
                 }
 
                 if (userAgent != null) {
-                    request.addRequestHeader(
-                            "User-Agent",
-                            userAgent
-                    );
+                    request.addRequestHeader("User-Agent", userAgent);
                 }
 
                 request.setDestinationInExternalPublicDir(
@@ -435,13 +435,93 @@ public class MainActivity extends Activity {
                 );
 
                 manager.enqueue(request);
-
-                showToast("Download started");
+                showToast("Download started: " + name);
 
             } catch (Exception e) {
-                showToast("Download failed");
+                showToast("Download failed: " + e.getMessage());
             }
-        });
+        });    }
+
+
+    // Server header ya URL se original filename aur extension nikalta hai.
+    private String getDownloadFileName(
+            String url,
+            String contentDisposition,
+            String mimeType
+    ) {
+        String name = null;
+
+        if (contentDisposition != null) {
+            java.util.regex.Matcher matcher =
+                    java.util.regex.Pattern.compile(
+                            "(?i)filename\\*=UTF-8''([^;]+)"
+                    ).matcher(contentDisposition);
+
+            if (matcher.find()) {
+                name = Uri.decode(matcher.group(1).trim());
+            }
+
+            if (name == null || name.trim().isEmpty()) {
+                matcher = java.util.regex.Pattern.compile(
+                        "(?i)filename\\s*=\\s*\"?([^;\\\"]+)"
+                ).matcher(contentDisposition);
+
+                if (matcher.find()) {
+                    name = matcher.group(1).trim();
+                }
+            }
+        }
+
+        // URL path se filename lo, khas kar jab server .bin MIME bhejta hai.
+        if (name == null || name.trim().isEmpty()) {
+            try {
+                name = Uri.parse(url).getLastPathSegment();
+                if (name != null) name = Uri.decode(name);
+            } catch (Exception ignored) {}
+        }
+
+        if (name == null || name.trim().isEmpty()) {
+            name = URLUtil.guessFileName(url, contentDisposition, mimeType);
+        }
+
+        if (name == null || name.trim().isEmpty()) {
+            name = "download";
+        }
+
+        name = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+
+        // URL se asli extension milne par generic .bin naam ko replace karo.
+        if (name.toLowerCase().endsWith(".bin")) {
+            try {
+                String path = Uri.parse(url).getLastPathSegment();
+                if (path != null) {
+                    path = Uri.decode(path);
+                    String lower = path.toLowerCase();
+                    if (lower.endsWith(".apk") ||
+                            lower.endsWith(".mp4") ||
+                            lower.endsWith(".html") ||
+                            lower.endsWith(".htm") ||
+                            lower.endsWith(".txt") ||
+                            lower.endsWith(".pdf") ||
+                            lower.endsWith(".zip")) {
+                        name = path;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // MIME type se extension sirf tab lagao jab filename mein extension na ho.
+        if (!name.contains(".")) {
+            String type = mimeType == null ? "" : mimeType.toLowerCase();
+
+            if (type.contains("android.package-archive")) name += ".apk";
+            else if (type.contains("video/mp4")) name += ".mp4";
+            else if (type.contains("text/html")) name += ".html";
+            else if (type.contains("text/plain")) name += ".txt";
+            else if (type.contains("application/pdf")) name += ".pdf";
+        }
+
+        return name;
     }
 
     // Android File Manager se incoming document handle karega.
