@@ -833,7 +833,7 @@ async function pollBuild(buildId) {
   message("buildStatus", "Build taking longer than expected. Build ID: " + buildId);
 }
 
-/* DOWNLOAD APK */
+/* DOWNLOAD APK - ANDROID FIX */
 async function downloadBuild(buildId) {
   try {
     const response = await api(
@@ -846,14 +846,54 @@ async function downloadBuild(buildId) {
     }
 
     const blob = await response.blob();
+    const fileName = "HTML-TOOL-PRO.apk";
+    const mimeType = "application/vnd.android.package-archive";
 
-    downloadBlob(
-      blob,
-      "HTML-TOOL-PRO-" + buildId + ".apk",
-      "APK Files"
-    );
+    // Android APK Builder download
+    if (
+      window.AndroidDownloader &&
+      typeof window.AndroidDownloader.saveBase64File === "function"
+    ) {
+      const reader = new FileReader();
+
+      reader.onload = function () {
+        try {
+          const dataURL = String(reader.result || "");
+          const base64 = dataURL.split(",")[1];
+
+          if (!base64) {
+            throw new Error("APK data conversion failed.");
+          }
+
+          window.AndroidDownloader.saveBase64File(
+            base64,
+            fileName,
+            mimeType
+          );
+
+          message(
+            "buildStatus",
+            "APK save request sent: " + fileName,
+            true
+          );
+        } catch (e) {
+          message("buildStatus", "Android save error: " + e.message);
+        }
+      };
+
+      reader.onerror = function () {
+        message("buildStatus", "APK file reading failed.");
+      };
+
+      reader.readAsDataURL(blob);
+      return;
+    }
+
+    // Normal browser download
+    downloadBlob(blob, fileName, "APK Files");
 
     message("buildStatus", "APK download started.", true);
+
   } catch (e) {
     message("buildStatus", "Download error: " + e.message);
   }
