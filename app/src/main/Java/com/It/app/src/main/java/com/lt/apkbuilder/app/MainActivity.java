@@ -1,4 +1,3 @@
-
 package com.lt.mediaplayer;
 
 import android.app.Activity;
@@ -440,10 +439,9 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 showToast("Download failed: " + e.getMessage());
             }
-        });    }
+        });
+    }
 
-
-    // Server header ya URL se original filename aur extension nikalta hai.
     private String getDownloadFileName(
             String url,
             String contentDisposition,
@@ -472,7 +470,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        // URL path se filename lo, khas kar jab server .bin MIME bhejta hai.
         if (name == null || name.trim().isEmpty()) {
             try {
                 name = Uri.parse(url).getLastPathSegment();
@@ -490,13 +487,13 @@ public class MainActivity extends Activity {
 
         name = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
 
-        // URL se asli extension milne par generic .bin naam ko replace karo.
         if (name.toLowerCase().endsWith(".bin")) {
             try {
                 String path = Uri.parse(url).getLastPathSegment();
                 if (path != null) {
                     path = Uri.decode(path);
                     String lower = path.toLowerCase();
+
                     if (lower.endsWith(".apk") ||
                             lower.endsWith(".mp4") ||
                             lower.endsWith(".html") ||
@@ -510,7 +507,6 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
         }
 
-        // MIME type se extension sirf tab lagao jab filename mein extension na ho.
         if (!name.contains(".")) {
             String type = mimeType == null ? "" : mimeType.toLowerCase();
 
@@ -524,7 +520,6 @@ public class MainActivity extends Activity {
         return name;
     }
 
-    // Android File Manager se incoming document handle karega.
     private boolean handleIncomingIntent(Intent intent) {
 
         if (intent == null) return false;
@@ -572,7 +567,6 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    // Document ka asli naam.
     private String getDocumentName(Uri uri) {
 
         String name = "Opened Note";
@@ -605,7 +599,6 @@ public class MainActivity extends Activity {
         return name;
     }
 
-    // HTML / TXT ko background thread mein read karega.
     private void openTextDocument(Uri uri, String name) {
 
         showToast("Opening " + name);
@@ -664,7 +657,6 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    // Java se HTML editor ke JavaScript function ko call karega.
     private void deliverPendingDocument() {
 
         if (!editorPageReady ||
@@ -975,7 +967,92 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Android JavaScript download bridge
     private class AndroidDownloader {
+
+        @JavascriptInterface
+        public void downloadApk(String url, String fileName) {
+
+            try {
+                if (url == null || fileName == null ||
+                        url.trim().isEmpty() ||
+                        fileName.trim().isEmpty()) {
+                    throw new Exception("Invalid download information");
+                }
+
+                Uri uri = Uri.parse(url);
+
+                String scheme = uri.getScheme();
+                String host = uri.getHost();
+
+                boolean trustedHost =
+                        host != null &&
+                        (
+                                "github.com".equalsIgnoreCase(host) ||
+                                host.toLowerCase().endsWith(".github.com") ||
+                                "githubusercontent.com".equalsIgnoreCase(host) ||
+                                host.toLowerCase().endsWith(".githubusercontent.com")
+                        );
+
+                if (!"https".equalsIgnoreCase(scheme) || !trustedHost) {
+                    throw new Exception("Unsupported APK download link");
+                }
+
+                String safeName = sanitizeFileName(fileName);
+
+                if (!safeName.toLowerCase().endsWith(".apk")) {
+                    throw new Exception("File name must end with .apk");
+                }
+
+                DownloadManager manager =
+                        (DownloadManager) getSystemService(
+                                Context.DOWNLOAD_SERVICE
+                        );
+
+                if (manager == null) {
+                    throw new Exception("Download service unavailable");
+                }
+
+                DownloadManager.Request request =
+                        new DownloadManager.Request(uri);
+
+                request.setTitle(safeName);
+                request.setDescription("Downloading APK...");
+
+                request.setMimeType(
+                        "application/vnd.android.package-archive"
+                );
+
+                request.setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                );
+
+                String userAgent = System.getProperty("http.agent");
+
+                if (userAgent != null) {
+                    request.addRequestHeader("User-Agent", userAgent);
+                }
+
+                String cookies =
+                        CookieManager.getInstance().getCookie(url);
+
+                if (cookies != null) {
+                    request.addRequestHeader("Cookie", cookies);
+                }
+
+                request.setDestinationInExternalPublicDir(
+                        Environment.DIRECTORY_DOWNLOADS,
+                        safeName
+                );
+
+                manager.enqueue(request);
+
+                showToast("APK download started: " + safeName);
+
+            } catch (Exception e) {
+                showToast("Download failed: " + e.getMessage());
+            }
+        }
 
         @JavascriptInterface
         public void saveBase64File(
@@ -1034,21 +1111,21 @@ public class MainActivity extends Activity {
 
     private String sanitizeFileName(String name) {
 
-    if (name == null || name.trim().isEmpty()) {
-        return "download.apk";
+        if (name == null || name.trim().isEmpty()) {
+            return "download.apk";
+        }
+
+        String safe = name.replaceAll(
+                "[^a-zA-Z0-9._-]",
+                "_"
+        );
+
+        if (safe.equals(".") || safe.equals("..")) {
+            return "download.apk";
+        }
+
+        return safe;
     }
-
-    String safe = name.replaceAll(
-            "[^a-zA-Z0-9._-]",
-            "_"
-    );
-
-    if (safe.equals(".") || safe.equals("..")) {
-        return "download.apk";
-    }
-
-    return safe;
-}
 
     private void saveUsingMediaStore(
             byte[] data,
