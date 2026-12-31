@@ -699,12 +699,12 @@ jobs:
 
                               boolean apkDownload =
                                   lowerMime.contains("android.package-archive")
-                                  || lowerFileName.endsWith(".apk")
-                                  || lowerFileName.endsWith(".apk.bin");
+                                  || lowerFileName.endsWith(".apk");
 
                               if (apkDownload) {
-                                  if (lowerFileName.endsWith(".apk.bin")) {
-                                      fileName = fileName.substring(0, fileName.length() - 4);
+                                  int lastDot = fileName.lastIndexOf('.');
+                                  if (lastDot > 0 && !fileName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                                      fileName = fileName.substring(0, lastDot);
                                   }
                                   if (!fileName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
                                       fileName += ".apk";
@@ -1604,18 +1604,12 @@ jobs:
                               "APK Files".equals(safeFolder)
                               || safeType.contains("android.package-archive")
                               || lowerName.endsWith(".apk")
-                              || lowerName.endsWith(".apk.bin")
                               || looksLikeApk(bytes);
 
                           if (isApk) {
-                              if (lowerName.endsWith(".apk.bin")) {
-                                  safeName = safeName.substring(
-                                      0, safeName.length() - 4
-                                  );
-                              } else if (lowerName.endsWith(".bin")) {
-                                  safeName = safeName.substring(
-                                      0, safeName.length() - 4
-                                  );
+                              int lastDot = safeName.lastIndexOf('.');
+                              if (lastDot > 0 && !safeName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                                  safeName = safeName.substring(0, lastDot);
                               }
 
                               if (!safeName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
