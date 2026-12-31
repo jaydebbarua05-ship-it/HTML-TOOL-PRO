@@ -37,7 +37,6 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
@@ -440,10 +439,9 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 showToast("Download failed: " + e.getMessage());
             }
-        });    }
+        });
+    }
 
-
-    // Server header ya URL se original filename aur extension nikalta hai.
     private String getDownloadFileName(
             String url,
             String contentDisposition,
@@ -472,7 +470,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        // URL path se filename lo, khas kar jab server .bin MIME bhejta hai.
         if (name == null || name.trim().isEmpty()) {
             try {
                 name = Uri.parse(url).getLastPathSegment();
@@ -490,13 +487,14 @@ public class MainActivity extends Activity {
 
         name = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
 
-        // URL se asli extension milne par generic .bin naam ko replace karo.
         if (name.toLowerCase().endsWith(".bin")) {
             try {
                 String path = Uri.parse(url).getLastPathSegment();
+
                 if (path != null) {
                     path = Uri.decode(path);
                     String lower = path.toLowerCase();
+
                     if (lower.endsWith(".apk") ||
                             lower.endsWith(".mp4") ||
                             lower.endsWith(".html") ||
@@ -510,7 +508,6 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
         }
 
-        // MIME type se extension sirf tab lagao jab filename mein extension na ho.
         if (!name.contains(".")) {
             String type = mimeType == null ? "" : mimeType.toLowerCase();
 
@@ -524,7 +521,6 @@ public class MainActivity extends Activity {
         return name;
     }
 
-    // Android File Manager se incoming document handle karega.
     private boolean handleIncomingIntent(Intent intent) {
 
         if (intent == null) return false;
@@ -572,7 +568,6 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    // Document ka asli naam.
     private String getDocumentName(Uri uri) {
 
         String name = "Opened Note";
@@ -605,7 +600,6 @@ public class MainActivity extends Activity {
         return name;
     }
 
-    // HTML / TXT ko background thread mein read karega.
     private void openTextDocument(Uri uri, String name) {
 
         showToast("Opening " + name);
@@ -664,7 +658,6 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    // Java se HTML editor ke JavaScript function ko call karega.
     private void deliverPendingDocument() {
 
         if (!editorPageReady ||
@@ -977,12 +970,12 @@ public class MainActivity extends Activity {
 
     private class AndroidDownloader {
 
-        // APK ko DownloadManager se seedhe .apk naam ke saath download karta hai.
-        // HTML page: AndroidDownloader.downloadApk(url, fileName) call kar sakta hai.
         @JavascriptInterface
         public void downloadApk(String downloadUrl, String fileName) {
+
             try {
-                if (downloadUrl == null || downloadUrl.trim().isEmpty()) {
+                if (downloadUrl == null ||
+                        downloadUrl.trim().isEmpty()) {
                     throw new Exception("APK download URL is empty");
                 }
 
@@ -992,6 +985,8 @@ public class MainActivity extends Activity {
 
                 boolean trustedHost = host != null &&
                         (TRUSTED_HOST.equalsIgnoreCase(host) ||
+                         "raw.githubusercontent.com".equalsIgnoreCase(host) ||
+                         "github.com".equalsIgnoreCase(host) ||
                          host.toLowerCase().endsWith(".githubusercontent.com"));
 
                 if (!"https".equalsIgnoreCase(scheme) || !trustedHost) {
@@ -999,56 +994,80 @@ public class MainActivity extends Activity {
                 }
 
                 String apkName = fileName;
+                String urlName = apkUri.getLastPathSegment();
 
-if (apkName == null || apkName.trim().isEmpty()) {
-    apkName = "download.apk";
-}
+                if (urlName != null) {
+                    urlName = Uri.decode(urlName);
+                }
 
-apkName = Uri.decode(apkName);
+                if (apkName == null || apkName.trim().isEmpty()) {
+                    apkName = urlName;
+                }
 
-apkName = apkName.substring(
-        apkName.lastIndexOf("/") + 1
-);
+                if (apkName == null || apkName.trim().isEmpty()) {
+                    apkName = "download.apk";
+                }
 
-apkName = apkName.replaceAll(
-        "[\\\\/:*?\"<>|]",
-        "_"
-).trim();
+                apkName = Uri.decode(apkName.trim());
 
-if (apkName.toLowerCase().endsWith(".bin")) {
-    apkName = apkName.substring(
-            0,
-            apkName.length() - 4
-    ) + ".apk";
-}
+                apkName = apkName.substring(
+                        apkName.lastIndexOf("/") + 1
+                );
 
-if (!apkName.toLowerCase().endsWith(".apk")) {
-    apkName += ".apk";
-}
+                if (apkName.toLowerCase().endsWith(".bin") &&
+                        urlName != null &&
+                        urlName.toLowerCase().endsWith(".apk")) {
+                    apkName = urlName;
+                }
+
+                apkName = apkName.replaceAll(
+                        "[\\\\/:*?\"<>|]",
+                        "_"
+                ).trim();
+
+                if (!apkName.toLowerCase().endsWith(".apk")) {
+                    if (apkName.toLowerCase().endsWith(".bin")) {
+                        apkName = apkName.substring(
+                                0,
+                                apkName.length() - 4
+                        ) + ".apk";
+                    } else {
+                        apkName += ".apk";
+                    }
+                }
+
+                showToast("Saving APK: " + apkName);
 
                 DownloadManager manager = (DownloadManager)
                         getSystemService(Context.DOWNLOAD_SERVICE);
+
                 if (manager == null) {
                     throw new Exception("Download service unavailable");
                 }
 
                 DownloadManager.Request request =
                         new DownloadManager.Request(apkUri);
+
                 request.setTitle(apkName);
                 request.setDescription("Downloading APK...");
-                request.setMimeType("application/vnd.android.package-archive");
-                request.setNotificationVisibility(
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setMimeType(
+                        "application/vnd.android.package-archive"
+                );
 
-                String cookies = CookieManager.getInstance().getCookie(downloadUrl);
-                if (cookies != null && !cookies.isEmpty()) {
-                    request.addRequestHeader("Cookie", cookies);
-                }
+                request.setNotificationVisibility(
+                        DownloadManager.Request
+                                .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                );
+
                 request.setDestinationInExternalPublicDir(
-                        Environment.DIRECTORY_DOWNLOADS, apkName);
+                        Environment.DIRECTORY_DOWNLOADS,
+                        apkName
+                );
 
                 manager.enqueue(request);
+
                 showToast("APK download started: " + apkName);
+
             } catch (Exception e) {
                 showToast("APK download failed: " + e.getMessage());
             }
