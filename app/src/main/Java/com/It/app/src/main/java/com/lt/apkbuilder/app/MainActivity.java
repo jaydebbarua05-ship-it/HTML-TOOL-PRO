@@ -370,6 +370,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        // Kotlin MainActivity.kt के डाउनलोड सिस्टम के आधार पर
         webView.setDownloadListener((
                 url,
                 userAgent,
@@ -381,7 +382,7 @@ public class MainActivity extends Activity {
             try {
                 if (url == null ||
                         !(url.startsWith("https://") ||
-                                url.startsWith("http://"))) {
+                          url.startsWith("http://"))) {
                     showToast("Unsupported download link");
                     return;
                 }
@@ -396,41 +397,58 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                DownloadManager.Request request =
-                        new DownloadManager.Request(Uri.parse(url));
-
                 String name = getDownloadFileName(
                         url,
                         contentDisposition,
                         mimeType
                 );
 
-                // APK डाउनलोड की पहचान
                 boolean apkDownload = isApkDownload(
                         url,
                         name,
                         mimeType
                 );
 
-                // APK होने पर नाम हमेशा .apk में बदलेगा
                 if (apkDownload) {
                     name = normalizeApkFileName(name);
-                    request.setMimeType(
-                            "application/vnd.android.package-archive"
-                    );
-                } else if (mimeType != null &&
-                        !mimeType.trim().isEmpty()) {
-
-                    request.setMimeType(mimeType);
                 }
 
-                request.setTitle(name);
-                request.setDescription("Downloading...");
+                String extension = "";
+                int dotIndex = name.lastIndexOf(".");
 
-                request.setNotificationVisibility(
-                        DownloadManager.Request
-                                .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                );
+                if (dotIndex >= 0) {
+                    extension = name.substring(dotIndex + 1)
+                            .toLowerCase();
+                }
+
+                String finalMimeType;
+
+                if (apkDownload) {
+                    finalMimeType =
+                            "application/vnd.android.package-archive";
+                } else {
+                    finalMimeType =
+                            MimeTypeMap.getSingleton()
+                                    .getMimeTypeFromExtension(extension);
+
+                    if (finalMimeType == null) {
+                        finalMimeType =
+                                (mimeType != null && !mimeType.trim().isEmpty())
+                                        ? mimeType
+                                        : "application/octet-stream";
+                    }
+                }
+
+                DownloadManager.Request request =
+                        new DownloadManager.Request(Uri.parse(url));
+
+                request.setTitle(name);
+                request.setDescription("Downloading file...");
+                request.setMimeType(finalMimeType);
+
+                if (userAgent != null && !userAgent.isEmpty()) {
+                    request.addRequestHeader("User-Agent", userAgent);
+                }
 
                 String cookies =
                         CookieManager.getInstance().getCookie(url);
@@ -439,9 +457,10 @@ public class MainActivity extends Activity {
                     request.addRequestHeader("Cookie", cookies);
                 }
 
-                if (userAgent != null) {
-                    request.addRequestHeader("User-Agent", userAgent);
-                }
+                request.setNotificationVisibility(
+                        DownloadManager.Request
+                                .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                );
 
                 request.setDestinationInExternalPublicDir(
                         Environment.DIRECTORY_DOWNLOADS,
@@ -458,7 +477,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    // जांचता है कि डाउनलोड APK है या नहीं
+    // APK पहचानने का नियम
     private boolean isApkDownload(
             String url,
             String fileName,
@@ -475,33 +494,41 @@ public class MainActivity extends Activity {
 
         String pathName = "";
 
+        Uri uri = Uri.parse(url);
+
         try {
-            String path = Uri.parse(url).getLastPathSegment();
+            String path = uri.getLastPathSegment();
 
             if (path != null) {
                 pathName = Uri.decode(path).toLowerCase();
             }
         } catch (Exception ignored) {}
 
+        String disposition = "";
+
+        if (fileName != null) {
+            disposition = fileName.toLowerCase();
+        }
+
         if (mime.contains("android.package-archive")) {
             return true;
         }
 
         if (name.endsWith(".apk") ||
-                pathName.endsWith(".apk")) {
+                pathName.endsWith(".apk") ||
+                disposition.endsWith(".apk")) {
             return true;
         }
 
-        // GitHub Raw से .bin नाम में आने वाली APK फाइल
-        Uri uri = Uri.parse(url);
         String host = uri.getHost();
 
+        // GitHub Raw से .bin नाम में आने वाली APK फाइल
         return host != null &&
                 host.equalsIgnoreCase("raw.githubusercontent.com") &&
                 (name.endsWith(".bin") || pathName.endsWith(".bin"));
     }
 
-    // APK फाइल का नाम सही करता है
+    // APK फाइल का नाम हमेशा .apk रखना
     private String normalizeApkFileName(String fileName) {
 
         String name = fileName;
@@ -514,9 +541,7 @@ public class MainActivity extends Activity {
             name = Uri.decode(name.trim());
         } catch (Exception ignored) {}
 
-        name = name.substring(
-                name.lastIndexOf("/") + 1
-        );
+        name = name.substring(name.lastIndexOf("/") + 1);
 
         name = name.replaceAll(
                 "[\\\\/:*?\"<>|]",
@@ -525,23 +550,11 @@ public class MainActivity extends Activity {
 
         String lower = name.toLowerCase();
 
-        // example.apk.bin को example.apk बनाना
         if (lower.endsWith(".apk.bin")) {
-            name = name.substring(
-                    0,
-                    name.length() - 4
-            );
-        }
-        // example.bin को example.apk बनाना
-        else if (lower.endsWith(".bin")) {
-            name = name.substring(
-                    0,
-                    name.length() - 4
-            ) + ".apk";
-        }
-
-        // अगर नाम में .apk नहीं है तो जोड़ना
-        if (!name.toLowerCase().endsWith(".apk")) {
+            name = name.substring(0, name.length() - 4);
+        } else if (lower.endsWith(".bin")) {
+            name = name.substring(0, name.length() - 4) + ".apk";
+        } else if (!lower.endsWith(".apk")) {
             name += ".apk";
         }
 
@@ -607,31 +620,6 @@ public class MainActivity extends Activity {
                 "[\\\\/:*?\"<>|]",
                 "_"
         ).trim();
-
-        if (name.toLowerCase().endsWith(".bin")) {
-
-            try {
-                String path = Uri.parse(url).getLastPathSegment();
-
-                if (path != null) {
-
-                    path = Uri.decode(path);
-                    String lower = path.toLowerCase();
-
-                    if (lower.endsWith(".apk") ||
-                            lower.endsWith(".mp4") ||
-                            lower.endsWith(".html") ||
-                            lower.endsWith(".htm") ||
-                            lower.endsWith(".txt") ||
-                            lower.endsWith(".pdf") ||
-                            lower.endsWith(".zip")) {
-
-                        name = path;
-                    }
-                }
-
-            } catch (Exception ignored) {}
-        }
 
         if (!name.contains(".")) {
 
@@ -1151,7 +1139,6 @@ public class MainActivity extends Activity {
                     apkName = "download.apk";
                 }
 
-                // हर APK नाम को .apk में बदलना
                 apkName = normalizeApkFileName(apkName);
 
                 showToast("Saving APK: " + apkName);
