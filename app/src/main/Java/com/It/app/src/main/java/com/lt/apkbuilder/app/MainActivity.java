@@ -1034,21 +1034,21 @@ public class MainActivity extends Activity {
 
     private String sanitizeFileName(String name) {
 
-        if (name == null || name.trim().isEmpty()) {
-            return "download.bin";
-        }
-
-        String safe = name.replaceAll(
-                "[^a-zA-Z0-9._-]",
-                "_"
-        );
-
-        if (safe.equals(".") || safe.equals("..")) {
-            return "download.bin";
-        }
-
-        return safe;
+    if (name == null || name.trim().isEmpty()) {
+        return "download.apk";
     }
+
+    String safe = name.replaceAll(
+            "[^a-zA-Z0-9._-]",
+            "_"
+    );
+
+    if (safe.equals(".") || safe.equals("..")) {
+        return "download.apk";
+    }
+
+    return safe;
+}
 
     private void saveUsingMediaStore(
             byte[] data,
