@@ -977,6 +977,66 @@ public class MainActivity extends Activity {
 
     private class AndroidDownloader {
 
+        // APK ko DownloadManager se seedhe .apk naam ke saath download karta hai.
+        // HTML page: AndroidDownloader.downloadApk(url, fileName) call kar sakta hai.
+        @JavascriptInterface
+        public void downloadApk(String downloadUrl, String fileName) {
+            try {
+                if (downloadUrl == null || downloadUrl.trim().isEmpty()) {
+                    throw new Exception("APK download URL is empty");
+                }
+
+                Uri apkUri = Uri.parse(downloadUrl);
+                String scheme = apkUri.getScheme();
+                String host = apkUri.getHost();
+
+                boolean trustedHost = host != null &&
+                        (TRUSTED_HOST.equalsIgnoreCase(host) ||
+                         host.toLowerCase().endsWith(".githubusercontent.com"));
+
+                if (!"https".equalsIgnoreCase(scheme) || !trustedHost) {
+                    throw new Exception("APK link is not trusted");
+                }
+
+                String apkName = fileName;
+                if (apkName == null || apkName.trim().isEmpty()) {
+                    apkName = "HTML-TOOL-PRO.apk";
+                }
+                apkName = apkName.replaceAll("[\\/:*?\"<>|]", "_").trim();
+                if (apkName.toLowerCase().endsWith(".bin")) {
+                    apkName = apkName.substring(0, apkName.length() - 4) + ".apk";
+                } else if (!apkName.toLowerCase().endsWith(".apk")) {
+                    apkName += ".apk";
+                }
+
+                DownloadManager manager = (DownloadManager)
+                        getSystemService(Context.DOWNLOAD_SERVICE);
+                if (manager == null) {
+                    throw new Exception("Download service unavailable");
+                }
+
+                DownloadManager.Request request =
+                        new DownloadManager.Request(apkUri);
+                request.setTitle(apkName);
+                request.setDescription("Downloading APK...");
+                request.setMimeType("application/vnd.android.package-archive");
+                request.setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+
+                String cookies = CookieManager.getInstance().getCookie(downloadUrl);
+                if (cookies != null && !cookies.isEmpty()) {
+                    request.addRequestHeader("Cookie", cookies);
+                }
+                request.setDestinationInExternalPublicDir(
+                        Environment.DIRECTORY_DOWNLOADS, apkName);
+
+                manager.enqueue(request);
+                showToast("APK download started: " + apkName);
+            } catch (Exception e) {
+                showToast("APK download failed: " + e.getMessage());
+            }
+        }
+
         @JavascriptInterface
         public void saveBase64File(
                 String base64,
