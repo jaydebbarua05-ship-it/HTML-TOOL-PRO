@@ -319,7 +319,6 @@ public class MainActivity extends Activity {
             }
         });
 
-        // सामान्य फाइल डाउनलोड सिस्टम
         webView.setDownloadListener((
                 url,
                 userAgent,
@@ -361,6 +360,7 @@ public class MainActivity extends Activity {
                 }
 
                 String finalMimeType;
+
                 if (apkDownload) {
                     finalMimeType =
                             "application/vnd.android.package-archive";
@@ -422,32 +422,22 @@ public class MainActivity extends Activity {
                 ? "" : contentDisposition.toLowerCase();
 
         String pathName = "";
-        Uri uri = Uri.parse(url);
 
         try {
-            String path = uri.getLastPathSegment();
+            String path = Uri.parse(url).getLastPathSegment();
             if (path != null) {
                 pathName = Uri.decode(path).toLowerCase();
             }
         } catch (Exception ignored) { }
 
-        if (mime.contains("android.package-archive")) return true;
-
-        if (name.endsWith(".apk") ||
-                pathName.endsWith(".apk") ||
-                disposition.contains(".apk")) {
-            return true;
-        }
-
-        String host = uri.getHost();
-
-        // GitHub raw download में filename .bin आए, तब भी APK मानें
-        return host != null &&
-                host.equalsIgnoreCase("raw.githubusercontent.com") &&
-                (name.endsWith(".bin") || pathName.endsWith(".bin"));
+        return mime.contains("android.package-archive")
+                || name.endsWith(".apk")
+                || pathName.endsWith(".apk")
+                || disposition.contains(".apk");
     }
 
     private String normalizeApkFileName(String fileName) {
+
         String name = fileName;
 
         if (name == null || name.trim().isEmpty()) {
@@ -459,15 +449,19 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
 
         name = name.substring(name.lastIndexOf("/") + 1);
-        name = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
 
-        String lower = name.toLowerCase();
+        name = name.replaceAll(
+                "[\\\\/:*?\"<>|]",
+                "_"
+        ).trim();
 
-        if (lower.endsWith(".apk.bin")) {
-            name = name.substring(0, name.length() - 4);
-        } else if (lower.endsWith(".bin")) {
-            name = name.substring(0, name.length() - 4) + ".apk";
-        } else if (!lower.endsWith(".apk")) {
+        if (!name.toLowerCase().endsWith(".apk")) {
+            int dot = name.lastIndexOf(".");
+
+            if (dot > 0) {
+                name = name.substring(0, dot);
+            }
+
             name += ".apk";
         }
 
@@ -954,7 +948,6 @@ public class MainActivity extends Activity {
                     throw new Exception("Empty file data");
                 }
 
-                // यदि JavaScript से Data URL आए तो उसका prefix हटाएं
                 if (base64.startsWith("data:") && base64.contains(",")) {
                     base64 = base64.substring(base64.indexOf(",") + 1);
                 }
@@ -969,7 +962,6 @@ public class MainActivity extends Activity {
                     throw new Exception("File exceeds 30 MB limit");
                 }
 
-                // MIME type को नाम/फाइल सेव करने से पहले तय करें
                 String safeMimeType =
                         (mimeType == null || mimeType.trim().isEmpty())
                                 ? "application/octet-stream"
@@ -977,7 +969,6 @@ public class MainActivity extends Activity {
 
                 String safeName = sanitizeFileName(fileName);
 
-                // APK MIME type होने पर .apk extension सुनिश्चित करें
                 if (safeMimeType.toLowerCase().contains("android.package-archive")) {
                     safeName = normalizeApkFileName(safeName);
                     safeMimeType = "application/vnd.android.package-archive";
@@ -998,8 +989,9 @@ public class MainActivity extends Activity {
     }
 
     private String sanitizeFileName(String name) {
+
         if (name == null || name.trim().isEmpty()) {
-            return "download.bin";
+            return "download";
         }
 
         String safe = name.trim().replaceAll(
@@ -1008,7 +1000,7 @@ public class MainActivity extends Activity {
         );
 
         if (safe.equals(".") || safe.equals("..")) {
-            return "download.bin";
+            return "download";
         }
 
         return safe;
