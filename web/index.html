@@ -833,7 +833,7 @@ async function pollBuild(buildId) {
   message("buildStatus", "Build taking longer than expected. Build ID: " + buildId);
 }
 
-/* DOWNLOAD APK - ANDROID FIX */
+/* DOWNLOAD APK - ANDROID BRIDGE FIX */
 async function downloadBuild(buildId) {
   try {
     const response = await api(
@@ -841,8 +841,7 @@ async function downloadBuild(buildId) {
     );
 
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || "APK download failed");
+      throw new Error("APK download failed: " + response.status);
     }
 
     const blob = await response.blob();
@@ -851,8 +850,8 @@ async function downloadBuild(buildId) {
 
     // Android APK Builder download
     if (
-      window.AndroidDownloader &&
-      typeof window.AndroidDownloader.saveBase64File === "function"
+      window.AndroidDownload &&
+      typeof window.AndroidDownload.saveBase64 === "function"
     ) {
       const reader = new FileReader();
 
@@ -862,13 +861,14 @@ async function downloadBuild(buildId) {
           const base64 = dataURL.split(",")[1];
 
           if (!base64) {
-            throw new Error("APK data conversion failed.");
+            throw new Error("APK conversion failed.");
           }
 
-          window.AndroidDownloader.saveBase64File(
+          window.AndroidDownload.saveBase64(
             base64,
             fileName,
-            mimeType
+            mimeType,
+            "APK Files"
           );
 
           message(
@@ -876,6 +876,7 @@ async function downloadBuild(buildId) {
             "APK save request sent: " + fileName,
             true
           );
+
         } catch (e) {
           message("buildStatus", "Android save error: " + e.message);
         }
