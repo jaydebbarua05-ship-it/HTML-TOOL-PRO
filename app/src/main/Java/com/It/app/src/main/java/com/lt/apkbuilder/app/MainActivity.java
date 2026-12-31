@@ -1,4 +1,3 @@
-
 package com.lt.mediaplayer;
 
 import android.app.Activity;
@@ -1025,15 +1024,16 @@ public class MainActivity extends Activity {
                         "_"
                 ).trim();
 
+                // केवल .bin हटाकर .apk लगाना
+                if (apkName.toLowerCase().endsWith(".bin")) {
+                    apkName = apkName.substring(
+                            0,
+                            apkName.length() - 4
+                    );
+                }
+
                 if (!apkName.toLowerCase().endsWith(".apk")) {
-                    if (apkName.toLowerCase().endsWith(".bin")) {
-                        apkName = apkName.substring(
-                                0,
-                                apkName.length() - 4
-                        ) + ".apk";
-                    } else {
-                        apkName += ".apk";
-                    }
+                    apkName += ".apk";
                 }
 
                 showToast("Saving APK: " + apkName);
