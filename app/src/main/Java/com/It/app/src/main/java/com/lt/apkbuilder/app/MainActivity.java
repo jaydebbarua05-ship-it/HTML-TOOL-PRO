@@ -405,6 +405,10 @@ public class MainActivity extends Activity {
                         mimeType
                 );
 
+                // GitHub-hosted APKs kabhi-kabhi .bin naam se aati hain.
+                // Sirf trusted GitHub download par .bin ko .apk banayein.
+                name = convertBinToApkIfGithub(url, name);
+
                 request.setTitle(name);
                 request.setDescription("Downloading...");
 
@@ -440,6 +444,38 @@ public class MainActivity extends Activity {
                 showToast("Download failed: " + e.getMessage());
             }
         });
+    }
+
+    private boolean isTrustedGithubDownloadUrl(String url) {
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+
+            if (!"https".equalsIgnoreCase(scheme) || host == null) {
+                return false;
+            }
+
+            host = host.toLowerCase(java.util.Locale.US);
+
+            return "github.com".equals(host) ||
+                    host.endsWith(".github.com") ||
+                    "githubusercontent.com".equals(host) ||
+                    host.endsWith(".githubusercontent.com");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String convertBinToApkIfGithub(String url, String fileName) {
+        if (fileName == null) return "download";
+
+        if (isTrustedGithubDownloadUrl(url) &&
+                fileName.toLowerCase(java.util.Locale.US).endsWith(".bin")) {
+            return fileName.substring(0, fileName.length() - 4) + ".apk";
+        }
+
+        return fileName;
     }
 
     private String getDownloadFileName(
@@ -999,8 +1035,9 @@ public class MainActivity extends Activity {
                 }
 
                 String safeName = sanitizeFileName(fileName);
+                safeName = convertBinToApkIfGithub(url, safeName);
 
-                if (!safeName.toLowerCase().endsWith(".apk")) {
+                if (!safeName.toLowerCase(java.util.Locale.US).endsWith(".apk")) {
                     throw new Exception("File name must end with .apk");
                 }
 
