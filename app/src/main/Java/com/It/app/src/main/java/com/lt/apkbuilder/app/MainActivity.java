@@ -1207,6 +1207,10 @@ public class MainActivity extends Activity {
 
                 String safeName = sanitizeFileName(fileName);
 
+if (safeMimeType.toLowerCase().contains("android.package-archive")) {
+    safeName = normalizeApkFileName(safeName);
+}
+
                 String safeMimeType =
                         (mimeType == null || mimeType.trim().isEmpty())
                                 ? "application/octet-stream"
