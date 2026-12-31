@@ -692,7 +692,29 @@ jobs:
                                   fileName = "download";
                               }
 
-                              String folder = getFolderForFile(fileName);
+                              String lowerFileName = fileName.toLowerCase(Locale.ROOT);
+                              String lowerMime = mimeType == null
+                                  ? ""
+                                  : mimeType.toLowerCase(Locale.ROOT);
+
+                              boolean apkDownload =
+                                  lowerMime.contains("android.package-archive")
+                                  || lowerFileName.endsWith(".apk")
+                                  || lowerFileName.endsWith(".apk.bin");
+
+                              if (apkDownload) {
+                                  if (lowerFileName.endsWith(".apk.bin")) {
+                                      fileName = fileName.substring(0, fileName.length() - 4);
+                                  }
+                                  if (!fileName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                                      fileName += ".apk";
+                                  }
+                                  mimeType = "application/vnd.android.package-archive";
+                              }
+
+                              String folder = apkDownload
+                                  ? "APK Files"
+                                  : getFolderForFile(fileName);
 
                               File publicFolder = new File(
                                   Environment.getExternalStoragePublicDirectory(
@@ -1503,77 +1525,147 @@ jobs:
                   }
               }
 
+              private boolean looksLikeApk(byte[] bytes) {
+                  boolean hasManifest = false;
+                  boolean hasDex = false;
+                  boolean hasResources = false;
+
+                  java.util.zip.ZipInputStream zip =
+                      new java.util.zip.ZipInputStream(
+                          new java.io.ByteArrayInputStream(bytes)
+                      );
+
+                  try {
+                      java.util.zip.ZipEntry entry;
+                      while ((entry = zip.getNextEntry()) != null) {
+                          String entryName = entry.getName();
+
+                          if ("AndroidManifest.xml".equals(entryName)) {
+                              hasManifest = true;
+                          } else if (
+                              "classes.dex".equals(entryName)
+                              || entryName.matches("classes[0-9]+\\.dex")
+                          ) {
+                              hasDex = true;
+                          } else if ("resources.arsc".equals(entryName)) {
+                              hasResources = true;
+                          }
+
+                          if (hasManifest && (hasDex || hasResources)) {
+                              return true;
+                          }
+                      }
+                  } catch (Exception ignored) {
+                  } finally {
+                      try {
+                          zip.close();
+                      } catch (Exception ignored) {
+                      }
+                  }
+                  return false;
+              }
+
               public class DownloadBridge {
-                  @JavascriptInterface
-                  public void saveBase64(
-                      String data,
-                      String name,
-                      String type,
-                      String folderName
-                  ) {
-                      runOnUiThread(() -> {
-                          try {
-                              byte[] bytes =
-                                  android.util.Base64.decode(
-                                      data,
-                                      android.util.Base64.DEFAULT
+              @JavascriptInterface
+              public void saveBase64(
+                  String data,
+                  String name,
+                  String type,
+                  String folderName
+              ) {
+                  runOnUiThread(() -> {
+                      try {
+                          byte[] bytes = android.util.Base64.decode(
+                              data,
+                              android.util.Base64.DEFAULT
+                          );
+
+                          String safeName = name == null
+                              ? "download"
+                              : name.replaceAll("[\\\\/:*?\"<>|]", "_");
+
+                          String safeFolder = "HTML Files";
+
+                          if (
+                              "TXT Files".equals(folderName)
+                              || "Converted Files".equals(folderName)
+                              || "APK Files".equals(folderName)
+                          ) {
+                              safeFolder = folderName;
+                          }
+
+                          String safeType = type == null
+                              ? ""
+                              : type.trim().toLowerCase(Locale.ROOT);
+
+                          String lowerName = safeName.toLowerCase(Locale.ROOT);
+
+                          boolean isApk =
+                              "APK Files".equals(safeFolder)
+                              || safeType.contains("android.package-archive")
+                              || lowerName.endsWith(".apk")
+                              || lowerName.endsWith(".apk.bin")
+                              || looksLikeApk(bytes);
+
+                          if (isApk) {
+                              if (lowerName.endsWith(".apk.bin")) {
+                                  safeName = safeName.substring(
+                                      0, safeName.length() - 4
                                   );
-
-                              String safeName = name == null
-                                  ? "download"
-                                  : name.replaceAll(
-                                      "[\\\\/:*?\"<>|]",
-                                      "_"
+                              } else if (lowerName.endsWith(".bin")) {
+                                  safeName = safeName.substring(
+                                      0, safeName.length() - 4
                                   );
-
-                              String safeFolder = "HTML Files";
-
-                              if (
-                                  "TXT Files".equals(folderName)
-                                  || "Converted Files".equals(folderName)
-                                  || "APK Files".equals(folderName)
-                              ) {
-                                  safeFolder = folderName;
                               }
 
-                              if (
-                                  Build.VERSION.SDK_INT < 29
-                                  && checkSelfPermission(
+                              if (!safeName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                                  safeName += ".apk";
+                              }
+
+                              safeType =
+                                  "application/vnd.android.package-archive";
+
+                              safeFolder = "APK Files";
+                          }
+
+                          if (
+                              Build.VERSION.SDK_INT < 29
+                              && checkSelfPermission(
+                                  Manifest.permission.WRITE_EXTERNAL_STORAGE
+                              ) != PackageManager.PERMISSION_GRANTED
+                          ) {
+                              pendingSaveBytes = bytes;
+                              pendingSaveName = safeName;
+                              pendingSaveType = safeType;
+                              pendingSaveFolder = safeFolder;
+
+                              requestPermissions(
+                                  new String[]{
                                       Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                  ) != PackageManager.PERMISSION_GRANTED
-                              ) {
-                                  pendingSaveBytes = bytes;
-                                  pendingSaveName = safeName;
-                                  pendingSaveType = type;
-                                  pendingSaveFolder = safeFolder;
-
-                                  requestPermissions(
-                                      new String[]{
-                                          Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                      },
-                                      STORAGE_REQUEST
-                                  );
-
-                                  return;
-                              }
-
-                              saveBytes(
-                                  bytes,
-                                  safeName,
-                                  type,
-                                  safeFolder
+                                  },
+                                  STORAGE_REQUEST
                               );
 
-                          } catch (Exception e) {
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Save failed: " + e.getMessage(),
-                                  Toast.LENGTH_LONG
-                              ).show();
+                              return;
                           }
-                      });
-                  }
+
+                          saveBytes(
+                              bytes,
+                              safeName,
+                              safeType,
+                              safeFolder
+                          );
+
+                      } catch (Exception e) {
+                          Toast.makeText(
+                              MainActivity.this,
+                              "Save failed: " + e.getMessage(),
+                              Toast.LENGTH_LONG
+                          ).show();
+                      }
+                  });
               }
+          }
           }
           '''
 
