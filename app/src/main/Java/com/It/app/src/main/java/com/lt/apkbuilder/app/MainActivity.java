@@ -999,15 +999,32 @@ public class MainActivity extends Activity {
                 }
 
                 String apkName = fileName;
-                if (apkName == null || apkName.trim().isEmpty()) {
-                    apkName = "HTML-TOOL-PRO.apk";
-                }
-                apkName = apkName.replaceAll("[\\/:*?\"<>|]", "_").trim();
-                if (apkName.toLowerCase().endsWith(".bin")) {
-                    apkName = apkName.substring(0, apkName.length() - 4) + ".apk";
-                } else if (!apkName.toLowerCase().endsWith(".apk")) {
-                    apkName += ".apk";
-                }
+
+if (apkName == null || apkName.trim().isEmpty()) {
+    apkName = "download.apk";
+}
+
+apkName = Uri.decode(apkName);
+
+apkName = apkName.substring(
+        apkName.lastIndexOf("/") + 1
+);
+
+apkName = apkName.replaceAll(
+        "[\\\\/:*?\"<>|]",
+        "_"
+).trim();
+
+if (apkName.toLowerCase().endsWith(".bin")) {
+    apkName = apkName.substring(
+            0,
+            apkName.length() - 4
+    ) + ".apk";
+}
+
+if (!apkName.toLowerCase().endsWith(".apk")) {
+    apkName += ".apk";
+}
 
                 DownloadManager manager = (DownloadManager)
                         getSystemService(Context.DOWNLOAD_SERVICE);
