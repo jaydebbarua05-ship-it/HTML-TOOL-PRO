@@ -1,4 +1,3 @@
-
 package com.lt.mediaplayer;
 
 import android.app.Activity;
@@ -370,7 +369,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Kotlin MainActivity.kt के डाउनलोड सिस्टम के आधार पर
+        // APK और सामान्य फाइल डाउनलोड सिस्टम
         webView.setDownloadListener((
                 url,
                 userAgent,
@@ -406,7 +405,8 @@ public class MainActivity extends Activity {
                 boolean apkDownload = isApkDownload(
                         url,
                         name,
-                        mimeType
+                        mimeType,
+                        contentDisposition
                 );
 
                 if (apkDownload) {
@@ -477,11 +477,12 @@ public class MainActivity extends Activity {
         });
     }
 
-    // APK पहचानने का नियम
+    // APK पहचानना: URL, फाइल नाम, MIME Type और Content-Disposition से
     private boolean isApkDownload(
             String url,
             String fileName,
-            String mimeType
+            String mimeType,
+            String contentDisposition
     ) {
 
         String mime = mimeType == null
@@ -494,6 +495,10 @@ public class MainActivity extends Activity {
 
         String pathName = "";
 
+        String disposition = contentDisposition == null
+                ? ""
+                : contentDisposition.toLowerCase();
+
         Uri uri = Uri.parse(url);
 
         try {
@@ -504,25 +509,19 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {}
 
-        String disposition = "";
-
-        if (fileName != null) {
-            disposition = fileName.toLowerCase();
-        }
-
         if (mime.contains("android.package-archive")) {
             return true;
         }
 
         if (name.endsWith(".apk") ||
                 pathName.endsWith(".apk") ||
-                disposition.endsWith(".apk")) {
+                disposition.contains(".apk")) {
             return true;
         }
 
         String host = uri.getHost();
 
-        // GitHub Raw से .bin नाम में आने वाली APK फाइल
+        // GitHub Raw से APK का नाम .bin आने पर भी APK पहचानें
         return host != null &&
                 host.equalsIgnoreCase("raw.githubusercontent.com") &&
                 (name.endsWith(".bin") || pathName.endsWith(".bin"));
@@ -1139,6 +1138,8 @@ public class MainActivity extends Activity {
                     apkName = "download.apk";
                 }
 
+                // इस method से डाउनलोड होने वाली फाइल APK ही है।
+                // इसलिए नाम को हमेशा .apk में बदलें।
                 apkName = normalizeApkFileName(apkName);
 
                 showToast("Saving APK: " + apkName);
