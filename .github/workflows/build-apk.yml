@@ -1505,77 +1505,113 @@ jobs:
               }
 
               public class DownloadBridge {
-                  @JavascriptInterface
-                  public void saveBase64(
-                      String data,
-                      String name,
-                      String type,
-                      String folderName
-                  ) {
-                      runOnUiThread(() -> {
-                          try {
-                              byte[] bytes =
-                                  android.util.Base64.decode(
-                                      data,
-                                      android.util.Base64.DEFAULT
-                                  );
+    @JavascriptInterface
+    public void saveBase64(
+        String data,
+        String name,
+        String type,
+        String folderName
+    ) {
+        runOnUiThread(() -> {
+            try {
+                byte[] bytes = android.util.Base64.decode(
+                    data,
+                    android.util.Base64.DEFAULT
+                );
 
-                              String safeName = name == null
-                                  ? "download"
-                                  : name.replaceAll(
-                                      "[\\\\/:*?\"<>|]",
-                                      "_"
-                                  );
+                String safeName = name == null
+                    ? "download"
+                    : name.replaceAll(
+                        "[\\\\/:*?\"<>|]",
+                        "_"
+                    );
 
-                              String safeFolder = "HTML Files";
+                String safeFolder = "HTML Files";
 
-                              if (
-                                  "TXT Files".equals(folderName)
-                                  || "Converted Files".equals(folderName)
-                                  || "APK Files".equals(folderName)
-                              ) {
-                                  safeFolder = folderName;
-                              }
+                if (
+                    "TXT Files".equals(folderName)
+                    || "Converted Files".equals(folderName)
+                    || "APK Files".equals(folderName)
+                ) {
+                    safeFolder = folderName;
+                }
 
-                              if (
-                                  Build.VERSION.SDK_INT < 29
-                                  && checkSelfPermission(
-                                      Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                  ) != PackageManager.PERMISSION_GRANTED
-                              ) {
-                                  pendingSaveBytes = bytes;
-                                  pendingSaveName = safeName;
-                                  pendingSaveType = type;
-                                  pendingSaveFolder = safeFolder;
+                String safeType = type == null
+                    ? ""
+                    : type.trim().toLowerCase(Locale.ROOT);
 
-                                  requestPermissions(
-                                      new String[]{
-                                          Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                      },
-                                      STORAGE_REQUEST
-                                  );
+                // APK filename and MIME type correction
+                String lowerName = safeName.toLowerCase(Locale.ROOT);
 
-                                  return;
-                              }
+                boolean isApk =
+                    "APK Files".equals(safeFolder)
+                    || safeType.contains("android.package-archive")
+                    || lowerName.endsWith(".apk")
+                    || lowerName.endsWith(".apk.bin");
 
-                              saveBytes(
-                                  bytes,
-                                  safeName,
-                                  type,
-                                  safeFolder
-                              );
+                if (isApk) {
+                    if (lowerName.endsWith(".apk.bin")) {
+                        safeName = safeName.substring(
+                            0,
+                            safeName.length() - 4
+                        );
+                    } else if (lowerName.endsWith(".bin")) {
+                        safeName = safeName.substring(
+                            0,
+                            safeName.length() - 4
+                        );
+                    }
 
-                          } catch (Exception e) {
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Save failed: " + e.getMessage(),
-                                  Toast.LENGTH_LONG
-                              ).show();
-                          }
-                      });
-                  }
-              }
-          }
+                    if (
+                        !safeName.toLowerCase(Locale.ROOT).endsWith(".apk")
+                    ) {
+                        safeName += ".apk";
+                    }
+
+                    safeType =
+                        "application/vnd.android.package-archive";
+
+                    safeFolder = "APK Files";
+                }
+
+                if (
+                    Build.VERSION.SDK_INT < 29
+                    && checkSelfPermission(
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingSaveBytes = bytes;
+                    pendingSaveName = safeName;
+                    pendingSaveType = safeType;
+                    pendingSaveFolder = safeFolder;
+
+                    requestPermissions(
+                        new String[]{
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                        },
+                        STORAGE_REQUEST
+                    );
+
+                    return;
+                }
+
+                saveBytes(
+                    bytes,
+                    safeName,
+                    safeType,
+                    safeFolder
+                );
+
+            } catch (Exception e) {
+                Toast.makeText(
+                    MainActivity.this,
+                    "Save failed: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+                ).show();
+            }
+        });
+    }
+}
           '''
 
           java = (
